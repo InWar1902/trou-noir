@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulateur de trou noir</title>
+<style>
+:root{--fond:#0b0c0e;--panneau:rgba(17,18,21,.9);--trait:#34363c;--texte:#eceae6;--doux:#a9a7a2;--accent:#f0a35a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--fond);color:var(--texte);font:14px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#vue{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#vue:active{cursor:grabbing}
+#panneau{position:fixed;top:0;right:0;bottom:0;width:330px;background:var(--panneau);border-left:1px solid var(--trait);padding:18px 18px 28px;overflow-y:auto;scrollbar-color:var(--trait) transparent}
+#panneau[hidden]{display:none}
+h1{font-size:19px;font-weight:600;margin:0 0 12px}
+details{border-top:1px solid var(--trait);margin-top:12px;padding-top:10px}
+summary{font-weight:600;cursor:pointer;padding:2px 0 6px}
+[hidden]{display:none!important}
+.graphe{position:static;width:100%;height:auto;margin:10px 0 4px;cursor:default;border-radius:6px;touch-action:auto}
+button{font:inherit;color:var(--texte);background:#25272c;border:1px solid var(--trait);border-radius:6px;padding:7px 10px;cursor:pointer}
+button:hover{background:#31343a}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.rang{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.regl{margin:10px 0}
+.regl label{display:flex;justify-content:space-between;gap:10px}
+.regl output{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0 0}
+select{font:inherit;width:100%;color:var(--texte);background:#25272c;border:1px solid var(--trait);border-radius:6px;padding:6px;margin-top:4px}
+.coche{display:flex;gap:9px;align-items:flex-start;padding:4px 0;cursor:pointer}
+.coche input{accent-color:var(--accent);margin-top:3px}
+.coche small,.note{color:var(--doux);font-size:12.5px;display:block}
+dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:5px 12px}
+dt{color:var(--doux)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#barre{position:fixed;left:14px;bottom:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 28px)}
+#barre button{background:var(--panneau)}
+#etat{color:var(--texte);font-size:12.5px;padding:4px 8px;background:var(--panneau);border-radius:6px}#etat:empty{display:none}
+#message{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:30px;background:var(--fond)}
+#message[hidden]{display:none}
+#verif table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px;font-variant-numeric:tabular-nums}
+#verif td,#verif th{padding:4px 0 4px 8px;border-bottom:1px solid var(--trait);text-align:right;font-weight:400}
+#verif td:first-child,#verif th:first-child{padding-left:0;text-align:left}
+#verif th{color:var(--doux)}
+@media(max-width:720px){#panneau{top:auto;left:0;width:auto;height:46%;border-left:0;border-top:1px solid var(--trait)}#barre{bottom:auto;top:10px;left:10px}}
+</style>
+</head>
+<body>
+<canvas id="vue" aria-label="Vue du trou noir. Glisser pour tourner, molette pour s'approcher."></canvas>
+<div id="barre">
+  <button id="bPause">Pause</button><button id="bPanneau">Masquer les réglages</button><button id="bFleches" aria-pressed="false">Flèches</button><button id="bPhoto">Enregistrer l'image</button>
+  <span id="etat"></span>
+</div>
+<aside id="panneau" aria-label="Réglages">
+  <h1>Trou noir en rotation</h1>
+  <div class="rang" id="presets"></div>
+  <h2 data-o>Trou noir</h2><div id="gTrou"></div>
+  <h2 data-o>Gaz</h2>
+  <div class="regl"><label for="gaz">Type de gaz</label><select id="gaz"><option value="0">Disque mince et dense</option><option value="1">Gaz chaud, épais et transparent</option></select></div>
+  <div id="gMince"></div>
+  <div id="gEpais"><div class="regl"><label for="champB">Direction du champ magnétique</label><select id="champB"><option value="0">Verticale</option><option value="1">Circulaire</option><option value="2">Radiale</option></select></div></div>
+  <h2 data-o>Télescope</h2>
+  <div class="regl"><label for="bande">Lumière observée</label><select id="bande"><option value="0">Visible</option><option value="1">Radio, 230 GHz</option><option value="2">Rayons X, 5 keV</option></select></div>
+  <p class="note" id="bNote"></p><div id="gTele"></div>
+  <h2 data-o>Point de vue</h2>
+  <div class="regl"><label for="mouv">Mouvement de l'observateur</label><select id="mouv"><option value="0">Immobile</option><option value="1">En orbite</option><option value="2">Chute libre dans le trou noir</option></select></div>
+  <p class="note" id="mNote"></p><button id="bChute" hidden>Recommencer la chute</button>
+  <div id="gVue"></div>
+  <h2>Sonde et rayons de lumière</h2>
+  <div id="gSonde"></div>
+  <div class="rang"><button id="bSonde">Lancer la sonde</button><button id="bOrbite">Orbite circulaire</button><button id="bRayon">Lancer un rayon</button><button id="bEfface">Effacer</button></div>
+  <canvas id="carte" class="graphe" width="588" height="588" aria-label="Carte vue de dessus"></canvas>
+  <p class="note">Vue de dessus. Noir : intérieur de l'horizon. Gris : zone où rien ne peut rester immobile. Tirets : dernière orbite stable. Orange : trajet de la sonde (verte dans la vue principale). Bleu : lumière. Croix : toi.</p>
+  <dl id="mesures"></dl>
+  <h2>Jets</h2><div id="gJets"></div><p class="note" id="jNote"></p>
+  <h2>Flèches du champ</h2><div id="gFleches"></div>
+  <div class="regl"><label for="fType">Ce qu'elles montrent</label><select id="fType"><option value="0">Chute libre (gravité)</option><option value="1">Rotation de l'espace</option><option value="2">Champ magnétique</option></select></div>
+  <div class="regl"><label for="fPlan">Plan affiché</label><select id="fPlan"><option value="0">Plan du disque</option><option value="1">Coupe verticale</option><option value="2">Les deux</option></select></div>
+  <div id="gFl2"></div><p class="note" id="fNote"></p>
+  <h2>Effets physiques</h2><div id="gEffets"></div>
+  <h2>Horloges</h2>
+  <dl><dt>Très loin</dt><dd id="h0"></dd><dt>La tienne</dt><dd id="h1"></dd><dt>Bord interne du disque</dt><dd id="h2"></dd></dl>
+  <p class="note" id="hNote"></p><div id="gTemps"></div>
+  <h2>Valeurs calculées</h2><dl id="valeurs"></dl>
+  <h2>Spectre du disque mince</h2>
+  <button id="bSpectre">Calculer le spectre vu d'ici</button>
+  <div id="spectres" hidden><p class="note">Énergie reçue selon l'énergie des photons (échelles logarithmiques)</p><canvas id="sed" class="graphe" width="588" height="340"></canvas>
+  <p class="note">Raie du fer émise à 6,4 keV, étalée par le Doppler et la gravité</p><canvas id="fer" class="graphe" width="588" height="340"></canvas><p class="note" id="sNote"></p></div>
+  <h2>Image</h2><div id="gImage"></div>
+  <div class="regl"><label for="qualite">Qualité</label><select id="qualite"><option value="auto">Automatique</option><option value="0.4">Basse</option><option value="0.7">Moyenne</option><option value="1">Haute</option></select></div>
+  <h2>Vérifier la physique</h2>
+  <p class="note">Compare les équations du simulateur aux résultats théoriques connus.</p>
+  <button id="bVerif">Lancer les vérifications</button><div id="verif" aria-live="polite"></div>
+  <h2>Ce qui est simplifié</h2>
+  <p class="note">Inventés : le ciel et la texture du disque mince. Les flèches et la sonde sont des repères, mais leur mouvement est calculé.</p>
+  <p class="note">Modèles simplifiés : la densité, la température et le champ magnétique du gaz épais suivent des lois moyennes, sans turbulence. La forme, la vitesse et l'éclat des jets sont choisis ; seule leur puissance suit une formule. La rotation de la polarisation par le gaz (effet Faraday) est ignorée.</p>
+  <p class="note">Le gaz et les jets ne sont pas dessinés sous l'horizon. La chute s'arrête avant l'horizon interne, où les équations ne sont plus fiables.</p>
+  <p class="note">L'exposition est automatique et les contrastes sont compressés. En radio et en rayons X, les couleurs sont fausses : elles indiquent seulement l'intensité.</p>
+  <p class="note">Raccourcis : espace pour la pause, H pour les réglages, F pour les flèches.</p>
+</aside>
+<div id="message"><p id="msgTexte">Préparation des calculs sur la carte graphique…</p></div>
+
+<script id="physique">
+// Physique en unités G = c = M = 1. Aucune dépendance au navigateur : testable seule.
+const PHYS=(()=>{
+  const G=6.6743e-11,c=299792458,Msol=1.98847e30,sigma=5.670374e-8,hP=6.62607e-34,kB=1.380649e-23;
+  const horizon=a=>1+Math.sqrt(1-a*a);
+  function isco(a){
+    const z1=1+Math.cbrt(1-a*a)*(Math.cbrt(1+a)+Math.cbrt(1-a)),z2=Math.sqrt(3*a*a+z1*z1);
+    return 3+z2-Math.sign(a||1)*Math.sqrt((3-z1)*(3+z1+2*z2));
+  }
+  // Orbite circulaire équatoriale : dt/dtau et énergie par unité de masse
+  const ut=(r,a)=>(r**1.5+a)/(r**.75*Math.sqrt(r**1.5-3*Math.sqrt(r)+2*a));
+  const energie=(r,a)=>(r**1.5-2*Math.sqrt(r)+a)/(r**.75*Math.sqrt(r**1.5-3*Math.sqrt(r)+2*a));
+  // Fonction de flux de Page et Thorne (1974)
+  function fluxPT(r,a){
+    a=Math.max(a,1e-4);
+    const x=Math.sqrt(r),x0=Math.sqrt(isco(a));if(x<=x0)return 0;
+    const t=Math.acos(a),x1=2*Math.cos((t-Math.PI)/3),x2=2*Math.cos((t+Math.PI)/3),x3=-2*Math.cos(t/3);
+    const k=(p,q,s)=>3*(p-a)**2/(p*(p-q)*(p-s))*Math.log((x-p)/(x0-p));
+    return Math.max(0,1.5/(x*x*(x**3-3*x+2*a))*(x-x0-1.5*a*Math.log(x/x0)-k(x1,x2,x3)-k(x2,x1,x3)-k(x3,x1,x2)));
+  }
+  // Température locale (K), masse en masses solaires, mdot en fraction du taux d'Eddington
+  function temperature(r,a,M,mdot){
+    const rg=G*M*Msol/c**2,Ledd=1.257e31*M,debitC2=mdot*Ledd/(1-energie(isco(a),a));
+    return Math.pow(debitC2/(rg*rg)*fluxPT(r,a)/(4*Math.PI*r)/sigma,.25);
+  }
+  // Kerr-Schild : r, f, l. "s" est le spin de l'espace-temps parcouru.
+  function champ(x,s){
+    const b=x[0]**2+x[1]**2+x[2]**2-s*s,r2=.5*(b+Math.sqrt(b*b+4*s*s*x[2]**2)),r=Math.sqrt(r2),D=r2*r2+s*s*x[2]**2,q=r2+s*s;
+    return{r,D,q,f:2*r*r2/D,l:[(r*x[0]+s*x[1])/q,(r*x[1]-s*x[0])/q,x[2]/r]};
+  }
+  // Équations de Hamilton pour H = 1/2 g^{mn} p_m p_n, avec p_t = -E
+  function derive(x,p,E,s){
+    const{r,D,q,f,l}=champ(x,s),r2=r*r,S=E+l[0]*p[0]+l[1]*p[1]+l[2]*p[2];
+    const gr=[x[0]*r*r2/D,x[1]*r*r2/D,x[2]*r*q/D];
+    const N=r*(x[0]*p[0]+x[1]*p[1])+s*(x[1]*p[0]-x[0]*p[1]);
+    const dlr=(x[0]*p[0]+x[1]*p[1])/q-2*r*N/(q*q)-x[2]*p[2]/r2;
+    const dl=[(r*p[0]-s*p[1])/q,(r*p[1]+s*p[0])/q,p[2]/r];
+    const A=6*r2/D-8*r2*r2*r2/(D*D),B=4*r*r2*s*s*x[2]/(D*D);
+    return[0,1,2].map(i=>p[i]-f*S*l[i]).concat([0,1,2].map(i=>.5*S*S*(A*gr[i]-(i==2?B:0))+f*S*(dlr*gr[i]+dl[i])));
+  }
+  function pas(y,E,s,h){
+    const d=v=>derive(v.slice(0,3),v.slice(3),E,s),plus=(k,m)=>y.map((v,i)=>v+m*k[i]);
+    const k1=d(y),k2=d(plus(k1,h/2)),k3=d(plus(k2,h/2)),k4=d(plus(k3,h));
+    return y.map((v,i)=>v+h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+  }
+  // Repère de l'observateur immobile. Les rayons sont suivis à l'envers dans le temps :
+  // cela revient à un photon entrant dans un trou noir de spin opposé (s = -a).
+  function camera(dist,incl,azim,a,courbe=true){
+    const pos=[dist*Math.sin(incl)*Math.cos(azim),dist*Math.sin(incl)*Math.sin(azim),dist*Math.cos(incl)];
+    const ch=champ(pos,-a),f=courbe?ch.f:0,l=ch.l,w=f/(1-f);
+    const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2],bas=v=>{const m=w*dot(l,v);return v.map((q,i)=>q+m*l[i])};
+    const norm=v=>{const n=Math.sqrt(dot(v,bas(v)));return v.map(q=>q/n)},ote=(v,e)=>{const m=dot(v,bas(e));return v.map((q,i)=>q-m*e[i])};
+    const F=norm(pos.map(v=>-v));
+    const U=norm(ote([-Math.cos(incl)*Math.cos(azim),-Math.cos(incl)*Math.sin(azim),Math.sin(incl)],F));
+    const R=norm(ote(ote([-Math.sin(azim),Math.cos(azim),0],F),U));
+    return{pos,E:Math.sqrt(1-f),u:l.map(v=>f*v/Math.sqrt(1-f)),F:bas(F),U:bas(U),R:bas(R)};
+  }
+  const rayon=(cam,nx,ny,nz)=>{const n=Math.hypot(nx,ny,nz);return cam.u.map((v,i)=>v+(nx*cam.R[i]+ny*cam.U[i]+nz*cam.F[i])/n)};
+  function trace(x,p,E,a,q=.04,fin=2000){
+    let y=[...x,...p];const rh=horizon(a);
+    for(let i=0;i<20000;i++){
+      const r=champ(y,-a).r;if(r<rh*1.01)return{chute:true,y};
+      const v=derive(y.slice(0,3),y.slice(3),E,-a);
+      if(r>fin&&y[0]*v[0]+y[1]*v[1]+y[2]*v[2]>0)return{chute:false,y,v:v.slice(0,3)};
+      y=pas(y,E,-a,q*r);
+    }
+    return{chute:true,y};
+  }
+  function bordOmbre(cam,a,sens){
+    let u=0,v=1.2;for(let i=0;i<40;i++){const m=(u+v)/2;trace(cam.pos,rayon(cam,sens*Math.sin(m),0,Math.cos(m)),cam.E,a,.04,200).chute?u=m:v=m}
+    const p=rayon(cam,sens*Math.sin(u),0,Math.cos(u));
+    return{angle:u,b:-(cam.pos[0]*p[1]-cam.pos[1]*p[0])/cam.E};
+  }
+  function verifications(){
+    const R=[],mets=(nom,calc,theo)=>R.push({nom,calc,theo,ecart:Math.abs(calc/theo-1)});
+    const c0=camera(30,Math.PI/2,-Math.PI/2,0);
+    mets("Rayon angulaire de l'ombre, sans rotation (°)",bordOmbre(c0,0,1).angle*180/Math.PI,Math.asin(Math.sqrt(27)*Math.sqrt(1-2/30)/30)*180/Math.PI);
+    const c9=camera(30,Math.PI/2,-Math.PI/2,.9);
+    mets("Bord de l'ombre côté approche, spin 0,9",bordOmbre(c9,.9,-1).b,6*Math.cos(Math.acos(-.9)/3)-.9);
+    mets("Bord de l'ombre côté éloignement, spin 0,9",bordOmbre(c9,.9,1).b,-(6*Math.cos(Math.acos(.9)/3)+.9));
+    for(const a of[0,.9]){
+      const r0=isco(a);let s=0;const n=20000,L=Math.log(1e7/r0);
+      for(let i=0;i<n;i++){const r=r0*Math.exp(L*(i+.5)/n);s+=fluxPT(r,a)*energie(r,a)*r*L/n}
+      mets(`Rendement du disque, spin ${String(a).replace('.',',')} (%)`,s*100,(1-energie(r0,a))*100);
+    }
+    {const b=1000,D=1e6,y=trace([-D,b,0],[1,0,0].map((v,i)=>{const{f,l}=champ([-D,b,0],0);return v*1+0*f*l[i]}),1,0,.02,1e6);
+     mets("Déviation de la lumière passant au loin (″)",Math.abs(Math.atan2(y.v[1],y.v[0]))*206265,(4/b+15*Math.PI/4/b/b)*206265);}
+    {const o=lancer(10,0,0,0);while(o.r>2.0005)avancer(o,Math.min(.05,(o.r-2)*.5+1e-4));
+     mets("Temps propre d'une chute de r = 10 à l'horizon, spin 0",o.tau,Math.sqrt(125)*(Math.acos(-.6)+.8));}
+    {const x=20;let o=lancer(x,0,0,0,true),b=0;const p=lancer(x,0,Math.asin(5.19615*Math.sqrt(1-2/x)/x),0,true);b=p.L/p.E;
+     mets("Moment critique d'un rayon lancé vers le bord de l'ombre",b,Math.sqrt(27));}
+    {const o=observateur(2,3,Math.PI/2,-Math.PI/2,0);let u=.2,v=1.2;
+     for(let i=0;i<40;i++){const m=(u+v)/2,k=o.k.map((q,j)=>q+Math.sin(m)*o.R[j]+Math.cos(m)*o.F[j]);let y=[...o.pos,...k.slice(1)],r=3,ch=true;
+       for(let n=0;n<3000;n++){y=pas(y,-k[0],0,.04*r/Math.hypot(y[3],y[4],y[5]));r=champ(y,0).r;if(r>60){ch=false;break}if(Math.hypot(y[3],y[4],y[5])>200)break}
+       ch?u=m:v=m}
+     mets("Rayon de l'ombre pendant la chute, à r = 3 (°)",u*180/Math.PI,Math.acos(Math.sqrt(2/3))*180/Math.PI);}
+    return R;
+  }
+  // Couleur d'un corps noir (fonctions CIE 1931 approchées par Wyman et al. 2013) : [r,g,b à luminance 1, ln luminance]
+  function corpsNoir(T){
+    const g=(x,m,s1,s2)=>Math.exp(-.5*((x-m)*(x<m?s1:s2))**2);let X=0,Y=0,Z=0;
+    const e0=hP*c/(560e-9*kB*T);
+    for(let n=380;n<=780;n+=5){
+      const e=hP*c/(n*1e-9*kB*T);
+      const B=(560/n)**5*Math.exp(e0-e)/(-Math.expm1(-e));
+      X+=B*(1.056*g(n,599.8,.0264,.0323)+.362*g(n,442,.0624,.0374)-.065*g(n,501.1,.049,.0382));
+      Y+=B*(.821*g(n,568.8,.0213,.0247)+.286*g(n,530.9,.0613,.0322));
+      Z+=B*(1.217*g(n,437,.0845,.0278)+.681*g(n,459,.0385,.0725));
+    }
+    const x=X/Y,z=Z/Y,m=v=>Math.max(0,v);
+    return[m(3.2406*x-1.5372-.4986*z),m(-.9689*x+1.8758+.0415*z),m(.0557*x-.204+1.057*z),Math.log(Y)-e0];
+  }
+  // Matière lâchée sans vitesse très loin (E = 1, L = 0), dans les coordonnées où arrivent les rayons
+  // de l'observateur : dT/dr = temps apparent, dW/dr = enroulement dû à la rotation du trou noir.
+  function chute(r,a){
+    const De=r*r-2*r+a*a,q=r*r+a*a,Q=Math.sqrt(2*r*q);
+    return{T0:q*q/(De*Q)+2*r/De,T1:-a*a/Q,W:(2*a*r/Q+a)/De}; // T = T0 + T1 sin²θ, valeurs par unité de r parcourue
+  }
+  function tableChute(a,n=1024,loin=130){
+    const rh=horizon(a),L=Math.log((loin-rh)/1e-3),t=new Float32Array(n*4);let s=[0,0,0];
+    for(let i=n-1;i>=0;i--){t.set([s[0],s[1],s[2],0],i*4);
+      for(let k=0;k<8;k++){const d=1e-3*Math.exp(L*(i-(k+.5)/8)/(n-1)),g=chute(rh+d,a),m=d*L/(n-1)/8;s[0]+=g.T0*m;s[1]+=g.T1*m;s[2]+=g.W*m}}
+    return t;
+  }
+  // ---- Observateurs quelconques. sg = -1 : espace-temps renversé (spin -a) ; sg = +1 : coordonnées entrantes, valables sous l'horizon.
+  const position=(r,th,ph,s)=>[Math.sin(th)*(r*Math.cos(ph)-s*Math.sin(ph)),Math.sin(th)*(r*Math.sin(ph)+s*Math.cos(ph)),r*Math.cos(th)];
+  function tetrade(x,s,U,av,haut,courbe=true){
+    const ch=champ(x,s),f=courbe?ch.f:0,l=ch.l,bas=v=>{const m=f*(v[0]+l[0]*v[1]+l[1]*v[2]+l[2]*v[3]);return[-v[0]+m,v[1]+m*l[0],v[2]+m*l[1],v[3]+m*l[2]]};
+    const dot=(u,v)=>{const b=bas(v);return u.reduce((q,c,i)=>q+c*b[i],0)},ajoute=(u,m,v)=>u.map((c,i)=>c+m*v[i]);
+    const n2=-dot(U,U);if(!(n2>1e-9))return null;U=U.map(c=>c/Math.sqrt(n2));
+    const base=[];for(const d of[av,haut,croix(av,haut)]){let e=[0,...d];e=ajoute(e,dot(e,U),U);for(const b of base)e=ajoute(e,-dot(e,b),b);const m=Math.sqrt(dot(e,e));base.push(e.map(c=>c/m))}
+    return{pos:x,U,ut:U[0],u:bas(U),F:bas(base[0]),Up:bas(base[1]),R:bas(base[2])};
+  }
+  const croix=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  // Vitesse de chute libre depuis l'infini, en coordonnées entrantes (régulière à l'horizon)
+  function vitesseChute(r,th,a){
+    const q=r*r+a*a,A=Math.sqrt(q),B=Math.sqrt(2*r),s2=Math.sin(th)**2,ur=A*B/(r*r+a*a*Math.cos(th)**2);
+    return{ur,ut:ur*((q+A*B+2*r)/(B*(A+B))-a*a*s2/(A*B)),uf:-ur*a/(A*(A+B))};
+  }
+  // mode 0 immobile, 1 en orbite, 2 en chute libre
+  function observateur(mode,r,th,ph,a,lacet=0,tang=0,courbe=true){
+    const sg=mode===2&&courbe?1:-1,s=sg*a,x=position(r,th,ph,s),n=Math.hypot(...x);
+    const F=x.map(v=>-v/n),e=Math.hypot(F[0],F[1])||1e-9,R=[F[1]/e,-F[0]/e,0],Up=croix(R,F);
+    const cl=Math.cos(lacet),sl=Math.sin(lacet),ct=Math.cos(tang),st=Math.sin(tang);
+    const F1=F.map((v,i)=>v*cl+R[i]*sl),av=F1.map((v,i)=>v*ct+Up[i]*st),ha=Up.map((v,i)=>v*ct-F1[i]*st);
+    let U=[1,0,0,0];
+    if(courbe&&mode===1){const O=sg/(r**1.5+a);U=[1,-x[1]*O,x[0]*O,0]}
+    if(courbe&&mode===2){const v=vitesseChute(r,th,a),l=champ(x,s).l;U=[v.ut,-v.ur*l[0]-v.uf*x[1],-v.ur*l[1]+v.uf*x[0],-v.ur*l[2]]}
+    const t=tetrade(x,s,U,av,ha,courbe)||tetrade(x,s,[1,0,0,0],av,ha,courbe);
+    t.sg=sg;t.k=sg<0?t.u:t.u.map(v=>-v);return t;
+  }
+  // Moment cinétique d'une orbite circulaire
+  const moment=(r,a)=>(r*r-2*a*Math.sqrt(r)+a*a)/(r**.75*Math.sqrt(r**1.5-3*Math.sqrt(r)+2*a));
+  // Passage des coordonnées entrantes aux coordonnées sortantes : décalages 2G et 2H
+  function decalages(r,a){const d=Math.sqrt(1-a*a),p=1+d,m=1-d,l1=Math.log(Math.abs(r-p)),l2=m>1e-12?Math.log(Math.abs(r-m)):0;
+    return[2*(p*l1-m*l2)/d,a*(l1-Math.log(Math.abs(r-m)))/d]}
+  // Sonde lancée dans le plan équatorial : vitesse v (part de c) et angle mesurés par un observateur immobile
+  function lancer(r,v,angle,a,lumiere=false){
+    const x=position(r,Math.PI/2,-Math.PI/2,a),t=tetrade(x,a,[1,0,0,0],x.map(c=>-c/Math.hypot(...x)),[0,0,1]);
+    const g=lumiere?1:1/Math.sqrt(1-v*v),w=lumiere?1:g*v,c=Math.cos(angle)*w,s=Math.sin(angle)*w;
+    // R pointe à droite quand on regarde vers le centre : c'est le sens de rotation du trou noir
+    const p=t.u.map((q,i)=>g*q+c*t.F[i]+s*t.R[i]);
+    return{y:[x[0],x[1],0,p[1],p[2],0],E:-p[0],L:x[0]*p[2]-x[1]*p[1],t:0,tau:0,r,a,lumiere,fini:false};
+  }
+  function avancer(o,hMax){ // un pas de temps propre
+    const r=o.r,h=Math.min(hMax,.02*r**1.5*(o.lumiere?.8:1)),dt=y=>{const{f,l}=champ(y,o.a);return o.E+f*(o.E+l[0]*y[3]+l[1]*y[4]+l[2]*y[5])};
+    const d0=dt(o.y);o.y=pas(o.y,o.E,o.a,h);o.t+=h*(d0+dt(o.y))/2;o.tau+=h;o.r=champ(o.y,o.a).r;
+    if(o.r<Math.max(.25,1.05*(1-Math.sqrt(1-o.a*o.a))))o.fini=true;return o;
+  }
+  // Étirement de marée (m/s² par mètre) sur une trajectoire équatoriale (Marck 1983)
+  const maree=(o,M)=>{const K=(o.L-o.a*o.E)**2,T=G*M*Msol/c**3;return(2+3*K/o.r**2)/o.r**3/(T*T)};
+  // Puissance des jets de Blandford-Znajek / puissance de la matière avalée ; phi = flux magnétique réduit
+  function rendementJet(a,phi){const w=a/(2*horizon(a));return .044/(4*Math.PI)*phi*phi*w*w*(1+1.38*w*w-9.2*w**4)}
+  // Lumière du disque qui retombe sur le disque : matrice des échanges entre anneaux
+  function retour(a,nb=40,rayons=14){
+    const r0=isco(a),L=Math.log(80/r0)/nb,K=Array.from({length:nb},()=>new Float64Array(nb)),rh=horizon(a);let rendu=0;
+    const bordE=i=>r0*Math.exp(L*(i+.5));
+    for(let i=0;i<nb;i++){
+      const re=bordE(i),x=position(re,Math.PI/2,0,a),O=1/(re**1.5+a),t=tetrade(x,a,[1,-x[1]*O,x[0]*O,0],[-1,0,0],[0,0,1]);
+      for(let j=0;j<rayons;j++)for(let k=0;k<rayons*2;k++){
+        const ct=Math.sqrt((j+.5)/rayons),st=Math.sqrt(1-ct*ct),f=Math.PI*(k+.5)/rayons;
+        const p=t.u.map((q,m)=>q+st*Math.cos(f)*t.F[m]+st*Math.sin(f)*t.R[m]+ct*t.Up[m]),E=-p[0],J=x[0]*p[2]-x[1]*p[1];
+        let y=[x[0],x[1],1e-6,p[1],p[2],p[3]],r=re;
+        for(let n=0;n<400;n++){
+          const z=y[2],yn=pas(y,E,a,.1*r/Math.hypot(y[3],y[4],y[5]));r=champ(yn,a).r;
+          if(r<rh*1.01||r>150)break;
+          if(n&&z*yn[2]<0){const s=z/(z-yn[2]),X=y[0]+s*(yn[0]-y[0]),Y=y[1]+s*(yn[1]-y[1]),rr=Math.sqrt(X*X+Y*Y-a*a);
+            if(rr<r0){y=yn;continue}
+            const m=Math.floor(Math.log(rr/r0)/L);if(m<nb)K[m][i]+=ut(rr,a)*(E-J/(rr**1.5+a))/(2*rayons*rayons)*(re/bordE(m))**2;break}
+          y=yn;}
+      }}
+    const F0=Array.from({length:nb},(_,i)=>fluxPT(bordE(i),a)/bordE(i));let F=F0.slice();
+    for(let it=0;it<6;it++)F=F0.map((v,m)=>v+K[m].reduce((s,q,i)=>s+q*F[i],0));
+    const P=f=>f.reduce((s,v,i)=>s+v*bordE(i)**2,0);
+    return{r0,L,nb,plus:F.map((v,i)=>v-F0[i]),part:1-P(F0)/P(F)};
+  }
+  const suppl=(R,r)=>{const u=Math.log(r/R.r0)/R.L-.5,i=Math.max(0,Math.min(R.nb-2,Math.floor(u))),w=Math.max(0,Math.min(1,u-i));return R.plus[i]*(1-w)+R.plus[i+1]*w};
+  function temperature2(r,a,M,mdot,R){
+    const rg=G*M*Msol/c**2,P=mdot*1.257e31*M/(1-energie(isco(a),a));
+    return Math.pow(P/(rg*rg)*(fluxPT(r,a)/r+(R?suppl(R,r):0))/(4*Math.PI)/sigma,.25);
+  }
+  function tableChute2(a,sg,n=1024,loin=130){
+    const r0=sg<0?horizon(a):0,L=Math.log((loin-r0)/1e-3),t=new Float32Array(n*4);let s=[0,0,0];
+    for(let i=n-1;i>=0;i--){t.set([s[0],s[1],s[2],0],i*4);
+      for(let k=0;k<8;k++){const d=1e-3*Math.exp(L*(i-(k+.5)/8)/(n-1)),r=r0+d,q=r*r+a*a,A=Math.sqrt(q),B=Math.sqrt(2*r),m=d*L/(n-1)/8,De=r*r-2*r+a*a;
+        s[0]+=m*((q+A*B+2*r)/(B*(A+B))+(sg<0?4*r/De:0));s[1]-=m*a*a/(A*B);s[2]+=m*(-a/(A*(A+B))+(sg<0?2*a/De:0))}}
+    return t;
+  }
+  return{position,tetrade,observateur,vitesseChute,moment,decalages,lancer,avancer,maree,rendementJet,retour,temperature2,tableChute2,chute,tableChute,G,c,Msol,horizon,isco,ut,energie,fluxPT,temperature,champ,derive,pas,camera,rayon,trace,verifications,corpsNoir};
+})();
+if(typeof module!=="undefined")module.exports=PHYS;
+</script>
+
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+layout(location=0) out vec4 sortie;layout(location=1) out vec4 stokes;
+uniform vec2 res,gigue,centre;uniform float a,rh,sg,tanF,rin,rout,Tpic,lnLref,gammaL,temps,pasQ,ciel,xp,Eis,Lis,lutR0;
+uniform vec3 pos;uniform vec4 cU,eR,eU,eF;uniform int maxPas,sonder,gaz,bande,champB;
+uniform bool courbe,doppler,gravite,texGaz,voirDisque,voirCiel,bords,durci,polar,mobile;
+uniform float nu0,planckA,xh,rgcm,monoEch,n0,Te0,epais;uniform bool tache;uniform float tacheR;
+uniform bool jets;uniform float jetVis,jetMono;
+uniform bool sonde;uniform float sTaille,sDt;uniform vec2 sT0;uniform ivec2 sN;
+uniform sampler2D lutT,lutN,lutC,lutS;
+uniform bool fleches;uniform int fType,fPlan;uniform float fNb,fDelta,fTaille,fLoin,fOpa;uniform vec3 fNorm;
+const float PI=3.14159265;
+// Photon suivi : k_t = -E, p. sg = -1 : espace-temps renversé (spin -a) ; sg = +1 : coordonnées entrantes, vers le passé.
+float E,Ep,sp;vec3 S3=vec3(0);vec2 kap1,kap2;
+float rayonKS(vec3 x){float b=dot(x,x)-a*a;return sqrt(.5*(b+sqrt(b*b+4.*a*a*x.z*x.z)));}
+void derive(vec3 x,vec3 p,out vec3 dx,out vec3 dp,out float dt){
+  if(!courbe){dx=p;dp=vec3(0);dt=E;return;}
+  float s=sp,s2=a*a,r=rayonKS(x),r2=r*r,D=r2*r2+s2*x.z*x.z,q=r2+s2,f=2.*r*r2/D;
+  vec3 l=vec3((r*x.x+s*x.y)/q,(r*x.y-s*x.x)/q,x.z/r);
+  float S=E+dot(l,p),xp2=dot(x.xy,p.xy);
+  vec3 gr=vec3(x.xy*r*r2,x.z*r*q)/D;
+  float N=r*xp2+s*(x.y*p.x-x.x*p.y),dlr=xp2/q-2.*r*N/(q*q)-x.z*p.z/r2;
+  vec3 dl=vec3((r*p.x-s*p.y)/q,(r*p.y+s*p.x)/q,p.z/r);
+  vec3 gf=(6.*r2/D-8.*r2*r2/D*r2/D)*gr;gf.z-=4.*r*r2/D*s2*x.z/D;
+  dx=p-f*S*l;dp=.5*S*S*gf+f*S*(dlr*gr+dl);dt=E+f*S;
+}
+void metrique(vec3 x,float r,out float f,out vec3 l){float r2=r*r,q=r2+a*a;f=courbe?2.*r*r2/(r2*r2+a*a*x.z*x.z):0.;l=vec3((r*x.x+sp*x.y)/q,(r*x.y-sp*x.x)/q,x.z/r);}
+float gdot(vec4 u,vec4 v,float f,vec3 l){return -u.x*v.x+dot(u.yzw,v.yzw)+f*(u.x+dot(l,u.yzw))*(v.x+dot(l,v.yzw));}
+vec4 monter(vec4 c,float f,vec3 l){float S=-c.x+dot(l,c.yzw);return vec4(-c.x+f*S,c.yzw-f*S*l);}
+// Constante de Walker-Penrose : transporte la polarisation exactement le long du rayon
+vec2 penrose(vec3 x,float r,vec4 k,vec4 g){
+  float q=r*r+a*a,D=r*r*r*r+a*a*x.z*x.z,c=x.z/r,s=sqrt(max(1.-c*c,1e-7)),R2=max(dot(x.xy,x.xy),1e-7);
+  vec3 gr=vec3(x.xy*r*r*r,x.z*r*q)/D;
+  float kr=dot(gr,k.yzw),fr=dot(gr,g.yzw),kt=(c*kr-k.w)/(r*s),ft=(c*fr-g.w)/(r*s);
+  float kp=(x.x*k.z-x.y*k.y)/R2+sp*kr/q,fp=(x.x*g.z-x.y*g.y)/R2+sp*fr/q;
+  float A=k.x*fr-kr*g.x+sp*s*s*(kr*fp-kp*fr),B=(q*(kp*ft-kt*fp)-sp*(k.x*ft-kt*g.x)-sp*(kr*ft-kt*fr))*s;
+  return vec2(A*r-B*sp*c,-(A*sp*c+B*r));}
+vec2 surEcran(vec2 k){float d=kap1.x*kap2.y-kap1.y*kap2.x;return vec2(k.x*kap2.y-k.y*kap2.x,kap1.x*k.y-kap1.y*k.x)/d;}
+// Stokes d'une lumière polarisée perpendiculairement à la direction b (repère du gaz U)
+vec3 pola(vec3 x,float r,vec3 p,vec4 b,vec4 U,float kb,float ku,float I,float deg){
+  float f;vec3 l;metrique(x,r,f,l);vec2 c=surEcran(penrose(x,r,monter(vec4(-E,p),f,l),b-kb/ku*U));
+  float n=max(dot(c,c),1e-12);return I*vec3(1.,-deg*(c.x*c.x-c.y*c.y)/n,-deg*2.*c.x*c.y/n);}
+uint melange(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;return v.x^(v.x>>15u);}
+float h1(ivec3 p){return float(melange(uvec3(p+ivec3(32768)))>>8u)/16777216.;}
+float bruit2(vec2 p,int per,int g){ivec2 i=ivec2(floor(p));vec2 f=fract(p);f=f*f*(3.-2.*f);
+  int y0=((i.y%per)+per)%per,y1=(y0+1)%per;
+  return mix(mix(h1(ivec3(i.x,y0,g)),h1(ivec3(i.x+1,y0,g)),f.x),mix(h1(ivec3(i.x,y1,g)),h1(ivec3(i.x+1,y1,g)),f.x),f.y);}
+float bruit3(vec3 p){ivec3 i=ivec3(floor(p));vec3 f=fract(p);f=f*f*(3.-2.*f);float v=0.;
+  for(int k=0;k<8;k++){ivec3 o=ivec3(k&1,(k>>1)&1,k>>2);vec3 w=mix(1.-f,f,vec3(o));v+=w.x*w.y*w.z*h1(i+o);}return v;}
+vec3 couleur(float T,out float lnL){
+  float u=clamp(log(T/300.)/log(1e9/300.),0.,1.)*511.;int i=min(int(u),510);
+  vec4 c=mix(texelFetch(lutN,ivec2(i,0),0),texelFetch(lutN,ivec2(i+1,0),0),u-float(i));lnL=c.w;return c.rgb;}
+float motif(float r,float phi,float t){
+  float Om=1./(r*sqrt(r)+a),P=160.,s=0.;
+  for(int k=0;k<2;k++){
+    float c=t/P+.5*float(k),n=floor(c),fr=c-n,w=1.-abs(2.*fr-1.);
+    float ang=(phi-Om*(fr-.5)*P)/(2.*PI),v=0.,am=.5;int per=6;float fx=5.;
+    for(int o=0;o<5;o++){v+=am*bruit2(vec2(log(r)*fx,ang*float(per)),per,int(n)*2+k+o*17);am*=.55;per*=2;fx*=2.1;}
+    s+=w*v;}
+  return s/.93;}
+float planck(float T){float x=xh/T;return x>85.?0.:x<1e-3?planckA/x:planckA/(exp(x)-1.);} // I_nu observée d'un corps noir vu à la température T
+float durcissement(float T){return T<3e4?1.:T<1e5?pow(T/3e4,.82):pow(8.36e8/T,1./9.);} // atmosphère du disque (Done et al. 2012)
+// Vitesse du gaz : orbites circulaires, puis plongée à énergie et moment cinétique constants sous la dernière orbite stable
+vec4 vitesseGaz(vec3 x,float r,vec3 l){
+  float c=x.z/r,s2=max(1.-c*c,0.),q=r*r+a*a,De=r*r-2.*r+a*a,Si=r*r+a*a*c*c,A=q*q-a*a*De*s2,Ae=q*q-a*a*De;
+  float ale=r*sqrt(De/Ae),ome=2.*a*r/Ae,vpe=sqrt(Ae)/r,vf,vr=0.;
+  if(r>=rin)vf=(1./(r*sqrt(r)+a)-ome)*vpe/ale;
+  else{float g=(Eis-ome*Lis)/ale;vf=Lis/(vpe*g);vr=-sqrt(max(0.,1.-1./(g*g)-vf*vf));}
+  float g=1./sqrt(max(1e-5,1.-vf*vf*s2-vr*vr)),ut=g*sqrt(A/(Si*De)),uf=2.*a*r/A*ut+g*vf*sqrt(Si/A),ur=g*vr*sqrt(De/Si);
+  float Uf=sg*uf+a/De*ur;
+  return vec4(ut+sg*2.*r/De*ur,sg*ur*l+Uf*vec3(-x.y,x.x,0.));}
+vec4 disque(vec3 x,vec3 p,float L,float tEm,float Tr){
+  float r=sqrt(max(dot(x.xy,x.xy)-a*a,0.));if(r<rin||r>rout)return vec4(0);
+  float u=log(r/rin)/log(80./rin)*1023.;int i=clamp(int(u),0,1022);
+  float T=Tpic*mix(texelFetch(lutT,ivec2(i,0),0).r,texelFetch(lutT,ivec2(i+1,0),0).r,clamp(u-float(i),0.,1.));
+  float sr=sqrt(r),r15=r*sr,Om=1./(r15+a),ut=(r15+a)/(sqrt(r15)*sqrt(r15-3.*sr+2.*a));
+  float De=r*r-2.*r+a*a,A=(r*r+a*a)*(r*r+a*a)-a*a*De,al=r*sqrt(De/A),om=2.*a*r/A;
+  float nz=(Ep+om*L)/al,ne=ut*(Ep+Om*L),g=1.;
+  if(gravite)g/=nz;
+  if(doppler)g*=nz/ne;
+  float fc=durci?durcissement(T):1.,mu=clamp(abs(p.z)/ne,0.,1.);
+  if(sonder==1){sortie=vec4(g*T*fc,fc,g,r);return vec4(1);}
+  if(texGaz)T*=pow(clamp(.15+1.9*smoothstep(.18,.82,motif(r,atan(x.y,x.x),tEm)),.1,2.2),.25);
+  float bord=bords?(1.+2.06*mu)/2.373:1.,al2=smoothstep(rout,rout*.86,r),lnL,I;vec3 c=vec3(0);
+  if(bande==0){c=couleur(max(T*g*fc,300.),lnL);I=exp(clamp((lnL-lnLref-4.*log(fc)+log(bord))*gammaL,-40.,12.))*xp;c*=I;}
+  else I=planck(T*g*fc)/(fc*fc*fc*fc)*bord*monoEch;
+  if(polar||sonder==2){ // diffusion sur les électrons (Chandrasekhar)
+    float f;vec3 l;metrique(x,r,f,l);vec4 U=vitesseGaz(x,r,l),b=vec4(0,0,0,1);float ku=-E*U.x+dot(p,U.yzw);
+    if(sonder==2){vec4 w=b-p.z/ku*U;vec2 k=surEcran(penrose(x,r,monter(vec4(-E,p),f,l),w));sortie=vec4(dot(k,k)/gdot(w,w,f,l),sg*ku/ne,gdot(U,U,f,l),r);return vec4(1);}
+    S3+=Tr*al2*pola(x,r,p,b,U,p.z,ku,I,.1171*(1.-mu)/(1.+3.582*mu));
+  }else S3.x+=Tr*al2*I;
+  return vec4(c,al2);}
+// Gaz chaud épais (synchrotron thermique de Leung et al. 2011 + rayonnement de freinage) et jets
+void volume(vec3 x,vec3 p,float dl,float tEm,inout float Tr,inout vec3 acc){
+  float r=rayonKS(x);if(r<rh*1.03)return;
+  float f;vec3 l;metrique(x,r,f,l);float c=x.z/r;
+  if(gaz==1&&voirDisque&&r<60.){
+    float n=n0*pow(r/3.,-1.1)*exp(-c*c/(2.*epais*epais))*smoothstep(60.,40.,r);
+    if(tache){float ph=sg*tEm/(tacheR*sqrt(tacheR)+a)*sg;vec3 d=x-tacheR*vec3(cos(ph),sin(ph),0.);n+=n0*pow(tacheR/3.,-1.1)*6.*exp(-dot(d,d)/2.);}
+    float T=Te0*pow(r/3.,-.84),th=T/5.93e9,B=sqrt(8.*PI*.1*n*1.5033e-3/(6.*r));
+    vec4 U=vitesseGaz(x,r,l),b=vec4(0,champB==0?vec3(0,0,1):champB==1?vec3(-x.y,x.x,0)/max(length(x.xy),1e-4):l);
+    b+=gdot(b,U,f,l)*U;b/=sqrt(max(gdot(b,b,f,l),1e-9));
+    float ku=-E*U.x+dot(p,U.yzw),kb=-E*b.x+dot(p,b.yzw),ne=max(sg*ku,1e-4),sB=sqrt(clamp(1.-kb*kb/(ku*ku),1e-3,1.));
+    float nu=nu0*ne,ns=.2222*2.8e6*B*th*th*sB,X=nu/ns,X6=pow(X,1./6.),u=sqrt(X)+1.8877*X6;
+    float j=n*7.687e-30*ns*1.481/(2.*th*th)*u*u*exp(-min(X6*X6,85.));
+    float xT=xh*ne/T;j+=(n*1e-19)*(n*5.4e-20)/sqrt(T)*exp(-min(xT,85.))*(1.+4.4e-10*T);
+    float so=xT<1e-3?planckA/xT:planckA/(exp(min(xT,85.))-1.),dt=j/(so*ne*ne*ne)*ne*dl*rgcm; // so = B_nu / ne^3
+    float I=Tr*(so*(dt<1e-3?dt:1.-exp(-dt)))*monoEch;
+    if(polar)S3+=pola(x,r,p,b,U,kb,ku,I,.7);else S3.x+=I;
+    Tr*=exp(-dt);}
+  if(jets&&r>rh*1.5){ // nappe suivant les lignes de champ paraboliques
+    float psi=pow(r/rh,.75)*(1.-abs(c)),w=(psi-.7)/.25,s=sqrt(max(1.-c*c,1e-5));
+    if(abs(w)<3.){
+      float pr=exp(-w*w)*pow(r,-1.5)*smoothstep(1.5*rh,4.*rh,r),be=.35+.6*(1.-exp(-r/12.));
+      vec2 h=x.xy/max(length(x.xy),1e-4);float cs=abs(c),k=.75*(1.-cs)/s;
+      vec3 er=vec3(h*s,c),et=vec3(h*cs,-s*sign(c)),d=normalize(er-k*et);
+      vec4 U=vec4(1,sg*be*d);float N=-gdot(U,U,f,l);
+      if(N>.01){float ne=max(sg*(-E+dot(p,U.yzw))/sqrt(N),.02),I=pr*pow(ne,-2.7)*dl;
+        acc+=Tr*jetVis*I*vec3(.5,.75,1.3);S3.x+=Tr*jetMono*I*monoEch;}}}
+}
+vec3 etoiles(vec3 d,float N,float dens,int g,float gs){
+  vec3 m=abs(d);int f;vec2 uv;
+  if(m.x>=m.y&&m.x>=m.z){f=d.x>0.?0:1;uv=d.yz/m.x;}else if(m.y>=m.z){f=d.y>0.?2:3;uv=d.xz/m.y;}else{f=d.z>0.?4:5;uv=d.xy/m.z;}
+  uv=(uv*.5+.5)*N;ivec2 c=ivec2(floor(uv));ivec3 k=ivec3(c,f+g*8);
+  if(h1(k)>dens)return vec3(0);
+  vec2 o=.2+.6*vec2(h1(k+ivec3(0,0,101)),h1(k+ivec3(0,0,202)));
+  float s=max(1.1*tanF/res.y,.0007)*N*.5,e=length(fract(uv)-o)/s;if(e>5.)return vec3(0);
+  float lum=.12*pow(h1(k+ivec3(0,0,303))+.02,-1.1),T=2800.*pow(9.,pow(h1(k+ivec3(0,0,404)),1.6)),l0,l1;
+  couleur(T,l0);vec3 q=couleur(T*gs,l1);
+  return q*min(lum,3.)*exp(clamp((l1-l0)*gammaL,-30.,4.)-.5*e*e);}
+vec3 fond(vec3 d,float gs){
+  vec3 n=normalize(vec3(.35,-.45,.82));float h=dot(d,n);
+  float b=bruit3(d*3.)*.5+bruit3(d*7.)*.28+bruit3(d*17.)*.15+bruit3(d*39.)*.07;
+  float bande=exp(-h*h*9.)*smoothstep(.28,.75,b);
+  float pous=smoothstep(.45,.7,bruit3(d*5.+9.)*.6+bruit3(d*13.)*.4)*exp(-h*h*60.);
+  float l0,l1;vec3 k0=couleur(5500.,l0),k1=couleur(5500.*gs,l1);
+  vec3 c=mix(vec3(.05,.058,.075),vec3(.12,.1,.078),b)*bande*(1.-.75*pous)*k1/max(k0,vec3(.05))*exp(clamp((l1-l0)*gammaL,-30.,4.));
+  return (c+etoiles(d,28.,.45,1,gs)+etoiles(d,85.,.35,2,gs)*.45)*ciel;}
+vec4 fleche(vec3 x,float tEv,bool vertical){
+  float r=rayonKS(x);if(r>fLoin||(sg<0.&&r<rh*1.004)||r<.3)return vec4(0);
+  float De=r*r-2.*r+a*a,q=r*r+a*a,A=q*q-a*a*De,X,Y,cl,cw,force;
+  if(fType==0){
+    float u=clamp(log((r-lutR0)/1e-3)/log((130.-lutR0)/1e-3),0.,1.)*1023.;int i=min(int(u),1022);
+    vec3 c=mix(texelFetch(lutC,ivec2(i,0),0),texelFetch(lutC,ivec2(i+1,0),0),u-float(i)).xyz;
+    float s2=clamp(dot(x.xy,x.xy)/q,0.,1.),Q=sqrt(2.*r*q),Aq=sqrt(q),Br=sqrt(2.*r);
+    float ang=vertical?atan(dot(x.xy,vec2(-fNorm.y,fNorm.x)),x.z):atan(x.y,x.x)-atan(sp,r)-c.z;
+    float col=ang/(2.*PI)*fNb,ic=floor(col);ic-=fNb*floor(ic/fNb);
+    float ph=(tEv-c.x-s2*c.y)/fDelta+h1(ivec3(int(ic+.5),7,3)),dT=(q+Q+2.*r)/(Br*(Aq+Br))-a*a*s2/Q+(sg<0.?4.*r/De:0.);
+    cl=fDelta/dT;cw=2.*PI*r/fNb;X=(.5-fract(ph))*cl;Y=(fract(col)-.5)*cw;
+    force=sqrt(2.*r/q);
+  }else if(fType==1){
+    if(r<rh*1.004)return vec4(0);
+    float pas2=2.*PI/fNb*1.3,k=log(r/rh)/pas2,rc=rh*exp((floor(k)+.5)*pas2);
+    float Dc=rc*rc-2.*rc+a*a,qc=rc*rc+a*a,om=2.*a*rc/(qc*qc-a*a*Dc);
+    float col=(atan(x.y,x.x)-om*tEv)/(2.*PI)*fNb+h1(ivec3(int(floor(k)),5,9));
+    cl=2.*PI*rc/fNb;cw=rc*pas2;X=(fract(col)-.5)*cl;Y=(fract(k)-.5)*cw;
+    force=pow(om*2.*rh/max(a,1e-3),.3);
+  }else{ // lignes de champ magnétique : flux constant psi = r^0,75 (1 - |cos theta|)
+    if(r<rh*1.004)return vec4(0);
+    float c=x.z/r,cs=abs(c),psi=pow(r/rh,.75)*(1.-cs),w=sqrt(psi)*fNb*.12,s=sqrt(max(1.-c*c,1e-6));
+    float gw=.5*sqrt(psi)*fNb*.12/r*sqrt(.5625+s*s/max((1.-cs)*(1.-cs),1e-6)),dl=.35;
+    float lr=(log(r)*(c>0.?1.:-1.)-tEv*.02)/dl+h1(ivec3(int(floor(w)),3,c>0.?1:2));
+    cl=r*dl;cw=1./gw;X=(fract(lr)-.5)*cl;Y=(fract(w)-.5)*cw;force=clamp(1.6*pow(r/rh,-.6),0.,1.);
+  }
+  float px=2.*tanF/res.y*length(x-pos),ln=.46*cl*fTaille,la=min(.44*cw*fTaille,.55*ln);
+  if(ln<px)return vec4(0);
+  float tete=ln-1.5*la,dT2=max((abs(Y)*1.5+X-ln)/1.8,tete-X),dF=max(abs(Y)-.3*la,max(-ln-X,X-tete-.01));
+  float al=(1.-smoothstep(-.6*px,.9*px,min(dT2,dF)))*smoothstep(fLoin,fLoin*.88,r)*smoothstep(1.,3.,ln/px)*fOpa;
+  vec3 c=fType==2?mix(vec3(.15,.7,.35),vec3(1.1,1.2,.3),force):mix(vec3(.12,.75,1.),vec3(1.4,.25,.95),smoothstep(.2,.95,force));
+  return vec4(c*1.3,al);}
+vec4 dessinSonde(vec3 x,vec3 xn,vec3 p,float ta,float tb){ // position de la sonde au moment où la lumière est partie
+  int row=sg<0.?0:1,n=sN[row];if(n<2||max(ta,tb)<sT0[row])return vec4(0);
+  vec3 d=xn-x,A,B,P;float s=.5,q=9.,dd=max(dot(d,d),1e-9);
+  for(int k=0;k<3;k++){ // l'instant et le point le plus proche dépendent l'un de l'autre
+    float u=clamp((mix(ta,tb,s)-sT0[row])/sDt,0.,1e6);int i=min(int(u),n-2);
+    A=texelFetch(lutS,ivec2(i,row),0).xyz;B=texelFetch(lutS,ivec2(i+1,row),0).xyz;P=mix(A,B,min(u-float(i),1.));
+    q=length(x+s*d-P)/sTaille;if(k==0&&length(P-x-.5*d)>sTaille+2.*sqrt(dd))return vec4(0);
+    s=clamp(dot(P-x,d)/dd,0.,1.);}
+  q=length(x+s*d-P)/sTaille;if(q>1.)return vec4(0);
+  float r=rayonKS(P),f;if(voirDisque&&gaz==0&&r>rin&&r<rout*.93&&(x.z+s*d.z)*x.z<0.)return vec4(0); // moitié cachée par le disque
+ vec3 l;metrique(P,r,f,l);vec4 U=vec4(1,sg*(B-A)/sDt);float N=-gdot(U,U,f,l);
+  if(N<1e-6)return vec4(0);
+  float ne=max(sg*(-E+dot(p,U.yzw))/sqrt(N),1e-3),l0,l1;couleur(6000.,l0);vec3 c=couleur(max(6000./ne,300.),l1);
+  return vec4(c*vec3(.12,1.5,.55)*(.45+.9*sqrt(1.-q*q))*exp(clamp((l1-l0)*gammaL,-20.,3.)),smoothstep(1.,.88,q));}
+float croise(float z0,float z1,float d0,float d1){
+  float s=z0/(z0-z1);
+  for(int k=0;k<3;k++){float s2=s*s,s3=s2*s;
+    float z=(2.*s3-3.*s2+1.)*z0+(s3-2.*s2+s)*d0+(3.*s2-2.*s3)*z1+(s3-s2)*d1;
+    float dz=6.*(s2-s)*(z0-z1)+(3.*s2-4.*s+1.)*d0+(3.*s2-2.*s)*d1;
+    if(abs(dz)>1e-6)s=clamp(s-z/dz,0.,1.);}
+  return s;}
+void main(){
+  sortie=vec4(0);stokes=vec4(0);sp=sg*a;
+  vec2 n=(2.*(gl_FragCoord.xy+gigue)-res)/res.y*tanF+centre*tanF;
+  vec3 v=normalize(vec3(n,1.)),x=pos,acc=vec3(0);
+  vec4 k4=cU+v.x*eR+v.y*eU+v.z*eF;E=-k4.x;Ep=-sg*E;vec3 p=k4.yzw;
+  float L=x.x*p.y-x.y*p.x,T=1.,t=0.,fin=max(90.,1.3*length(pos)),r=rayonKS(x);
+  if(polar||sonder==2){
+    float f;vec3 l;metrique(x,r,f,l);vec4 K=monter(k4,f,l);
+    vec3 a1=normalize(vec3(v.z,0.,-v.x)),a2=normalize(vec3(-v.x*v.y,v.x*v.x+v.z*v.z,-v.y*v.z));
+    kap1=penrose(x,r,K,monter(a1.x*eR+a1.y*eU+a1.z*eF,f,l));kap2=penrose(x,r,K,monter(a2.x*eR+a2.y*eU+a2.z*eF,f,l));}
+  bool mince=voirDisque&&gaz==0,vol=(gaz==1&&voirDisque)||jets,direct=sg<0.||!courbe;
+  float gs=(gravite||(mobile&&doppler))?1./max(Ep,1e-3):1.;
+  vec3 dx,dp;float dt;derive(x,p,dx,dp,dt);
+  for(int i=0;i<maxPas;i++){
+    float h=pasQ*r/max(length(dx),length(p));vec3 d2,q2,d3,q3,d4,q4;float t2,t3,t4;
+    derive(x+.5*h*dx,p+.5*h*dp,d2,q2,t2);derive(x+.5*h*d2,p+.5*h*q2,d3,q3,t3);derive(x+h*d3,p+h*q3,d4,q4,t4);
+    vec3 xn=x+h/6.*(dx+2.*d2+2.*d3+d4),pn=p+h/6.*(dp+2.*q2+2.*q3+q4);float tn=t+h/6.*(dt+2.*t2+2.*t3+t4);
+    vec3 dxn,dpn;float dtn;derive(xn,pn,dxn,dpn,dtn);
+    if(sonde){vec4 c=dessinSonde(x,xn,p,temps+sg*t,temps+sg*tn);acc+=T*c.a*c.rgb;T*=1.-c.a;}
+    if(vol)volume(.5*(x+xn),.5*(p+pn),h,temps+sg*.5*(t+tn),T,acc);
+    bool eq=(mince||(fleches&&fPlan!=1))&&x.z*xn.z<=0.&&x.z!=xn.z;
+    float v0=dot(x,fNorm),v1=dot(xn,fNorm);bool ve=fleches&&fPlan!=0&&v0*v1<=0.&&v0!=v1;
+    if(eq||ve){
+      float sE=eq?croise(x.z,xn.z,h*dx.z,h*dxn.z):2.,sV=ve?croise(v0,v1,h*dot(dx,fNorm),h*dot(dxn,fNorm)):2.;
+      for(int k=0;k<2;k++){
+        bool vert=(k==0)==(sV<sE);float s=vert?sV:sE;if(s>1.)continue;
+        float s2=s*s,s3=s2*s,tv=temps+sg*mix(t,tn,s);
+        vec3 xc=(2.*s3-3.*s2+1.)*x+(s3-2.*s2+s)*h*dx+(3.*s2-2.*s3)*xn+(s3-s2)*h*dxn;
+        if(fleches&&(vert||fPlan!=1)){vec4 c=fleche(xc,tv,vert);acc+=T*c.a*c.rgb;T*=1.-c.a;}
+        if(!vert&&mince){vec4 c=disque(xc,mix(p,pn,s),L,tv,T);if(sonder>0&&c.a>0.)return;acc+=T*c.a*c.rgb;T*=1.-c.a;}}
+    }
+    if(T<.005)break;
+    x=xn;p=pn;t=tn;dx=dxn;dp=dpn;dt=dtn;r=rayonKS(x);
+    if(direct?r<rh*1.01:(dot(p,p)>4e4||r<.05))break;
+    if(r>fin&&dot(x,dx)>0.){if(voirCiel&&bande==0&&gaz==0&&sonder==0)acc+=T*fond(normalize(dx),gs);break;}
+  }
+  if(sonder>0)return;
+  sortie=vec4(min(acc,vec3(200)),1);stokes=vec4(clamp(S3,vec3(-6e4),vec3(6e4)),1);}
+</script>
+<script id="fsFlou" type="x-shader">#version 300 es
+precision highp float;uniform sampler2D src;uniform vec2 dir;uniform float cap;in vec2 uv;out vec4 o;
+void main(){vec3 c=vec3(0);float w=0.;for(int i=-10;i<=10;i++){float f=float(i),g=exp(-f*f/36.);c+=g*min(texture(src,uv+f*dir).rgb,vec3(cap));w+=g;}o=vec4(c/w,1);}
+</script>
+<script id="fsFin" type="x-shader">#version 300 es
+precision highp float;uniform sampler2D src,sto,flou;uniform float halo,mx,gam,xpo;uniform int bande;uniform bool mono,faisceau,polar;in vec2 uv;out vec4 o;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+void main(){vec3 c=texture(src,uv).rgb;
+if(mono){vec3 ov=1.-exp(-c);float I=(faisceau?texture(flou,uv).r:texture(sto,uv).r)/mx,v=clamp(pow(max(I,0.),gam)*xpo,0.,1.);
+  c=bande==1?clamp(vec3(2.*v,2.*v-.5,2.*v-1.),0.,1.):bande==2?clamp(vec3(2.*v-1.,1.7*v-.4,2.*v),0.,1.):vec3(v,v*.93,v*.82);
+  c=min(c+pow(ov,vec3(.4545)),1.);
+}else{c+=halo*texture(flou,uv).rgb;c=1.-exp(-c);c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+if(polar){vec2 R=vec2(textureSize(src,0)),P=uv*R/R.y*34.,m=(floor(P)+.5)/34.*R.y/R;vec3 s=mono&&faisceau?texture(flou,m).rgb:texture(sto,m).rgb;
+  float d=length(s.yz)/max(s.x,1e-9),t=mono?s.x/mx:s.x*4.;if(t>.05&&d>.002){float x=.5*atan(s.z,s.y),l=.46*clamp(mono?d/.7:d/.06,.12,1.);vec2 q=fract(P)-.5,e=vec2(cos(x),sin(x));
+    float k=length(q-e*clamp(dot(q,e),-l,l));c=mix(c,vec3(0),.6*smoothstep(.12,.07,k));c=mix(c,vec3(.35,1.,.75),smoothstep(.07,.035,k));}}
+o=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1);}
+</script>
+
+<script>
+const $=id=>document.getElementById(id),toile=$("vue"),fr=(v,n=2)=>v.toLocaleString("fr-FR",{maximumFractionDigits:n,minimumFractionDigits:n});
+const exposant=e=>(e<0?"⁻":"")+[...String(Math.abs(e))].map(c=>"⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("");
+const sci=v=>{const e=Math.floor(Math.log10(v)+1e-9);return fr(v/10**e,1)+" × 10"+exposant(e)};
+const grand=v=>v>=1e4||(v<.01&&v>0)?sci(v):fr(v,v<10?1:0),pourcent=v=>v>=.001?fr(v*100,v<.01?2:1)+" %":sci(v);
+const duree=s=>s<1e-3?fr(s*1e6,1)+" µs":s<1?fr(s*1e3,1)+" ms":s<60?fr(s,2)+" s":s<3600?fr(s/60,2)+" min":s<86400?fr(s/3600,2)+" h":s<3.156e7?fr(s/86400,2)+" j":fr(s/3.156e7,2)+" ans";
+const long=m=>m<1e9?fr(m/1e3,m<1e5?1:0)+" km":m<1.496e10?fr(m/1e9,2)+" M km":fr(m/1.496e11,m<1.5e12?2:0)+" UA";
+const RG=" GM/c²",borne=(v,a,b)=>Math.min(b,Math.max(a,v)),RAD=Math.PI/180;
+const E={logM:Math.log10(6.5e9),a:.9,logD:-4,rout:22,dist:34,haut:9,champ:46,vitesse:8,expo:.6,contraste:.5,ciel:1,halo:.03,
+  courbe:true,doppler:true,gravite:true,texGaz:true,voirDisque:true,voirCiel:true,azim:-90,pause:false,
+  fleches:false,fType:0,fPlan:0,fNb:28,fFreq:10,fTaille:.8,fLoin:34,fOpa:.9,
+  mouv:0,lacet:0,tang:0,gaz:0,bande:0,champB:0,logN:6,logTe:11,epais:.4,tache:false,tacheR:8,jets:false,phi:30,jetLum:1,
+  bords:true,durci:true,retour:true,polar:false,flou:0,sTaille:.4,sR:12,sV:.3,sAng:60};
+const defauts={...E},VUE=["dist","haut","champ","mouv","lacet","tang","gaz","bande","logN","logTe","epais","tache","tacheR","jets","phi","jetLum","flou","expo","contraste","champB","rout","polar"];
+const tM=()=>PHYS.G*10**E.logM*PHYS.Msol/PHYS.c**3;
+const regl=[
+ ["gTrou","logM","Masse",.7,10.5,.01,v=>grand(10**v)+" M☉"],
+ ["gTrou","a","Rotation (spin)",0,.998,.001,v=>fr(v,3)],
+ ["gMince","logD","Alimentation (part d'Eddington)",-9,0,.05,v=>pourcent(10**v)],
+ ["gMince","rout","Rayon externe",10,60,.5,v=>fr(v,1)+RG],
+ ["gEpais","logN","Densité (électrons par cm³)",2,10,.05,v=>grand(10**v)],
+ ["gEpais","logTe","Température des électrons",10,11.8,.02,v=>grand(10**v)+" K"],
+ ["gEpais","epais","Épaisseur",.1,1,.01,v=>fr(v,2)],
+ ["gEpais","tacheR","Rayon du point chaud",3,20,.1,v=>fr(v,1)+RG],
+ ["gTele","flou","Flou du télescope",0,6,.1,v=>v?fr(v,1)+RG:"aucun"],
+ ["gVue","dist","Distance",3,120,.1,v=>fr(v,1)+RG],
+ ["gVue","haut","Hauteur au-dessus du disque",-89,89,.5,v=>fr(v,1)+"°"],
+ ["gVue","lacet","Regard gauche / droite",-180,180,1,v=>fr(v,0)+"°"],
+ ["gVue","tang","Regard bas / haut",-89,89,1,v=>fr(v,0)+"°"],
+ ["gVue","champ","Champ de vision",10,130,1,v=>fr(v,0)+"°"],
+ ["gSonde","sR","Rayon de départ",2.2,40,.1,v=>fr(v,1)+RG],
+ ["gSonde","sV","Vitesse (part de c)",0,.98,.005,v=>fr(v,3)],
+ ["gSonde","sAng","Direction (0° = vers le trou noir)",-180,180,1,v=>fr(v,0)+"°"],
+ ["gSonde","sTaille","Taille affichée",.1,1.5,.05,v=>fr(v,2)+RG],
+ ["gJets","phi","Flux magnétique",0,60,1,v=>fr(v,0)],
+ ["gJets","jetLum","Éclat affiché",.01,4,.01,v=>fr(v,2)],
+ ["gFl2","fNb","Nombre autour du trou noir",6,120,1,v=>fr(v,0)],
+ ["gFl2","fFreq","Fréquence",2,50,1,v=>"1 / "+duree(100/v*tM())],
+ ["gFl2","fTaille","Taille",.2,1,.01,v=>fr(v*100,0)+" %"],
+ ["gFl2","fLoin","Étendue",6,100,1,v=>fr(v,0)+RG],
+ ["gFl2","fOpa","Opacité",.1,1,.01,v=>fr(v*100,0)+" %"],
+ ["gTemps","vitesse","Vitesse du temps",.5,60,.5,()=>duree(E.vitesse*tM())+" / s"],
+ ["gImage","expo","Exposition",-4,5,.1,v=>(v>0?"+":"")+fr(v,1)],
+ ["gImage","contraste","Contraste (1 = réel)",.2,1,.01,v=>fr(v,2)],
+ ["gImage","ciel","Luminosité du ciel",0,3,.05,v=>fr(v,2)],
+ ["gImage","halo","Éblouissement de l'objectif",0,.6,.01,v=>fr(v,2)]];
+const coches=[["fleches","Afficher les flèches","","gFleches"],["tache","Point chaud en orbite","Une bulle de gaz plus dense, comme près de Sagittarius A*","gEpais"],["jets","Afficher les jets","","gJets"],
+ ["polar","Polarisation","Traits : direction de vibration de la lumière","gTele"],
+ ["courbe","Lumière courbée","Sans elle, les rayons vont tout droit"],["doppler","Effet Doppler","Le gaz qui approche bleuit et s'illumine"],["gravite","Décalage gravitationnel","La lumière perd de l'énergie en s'échappant"],
+ ["bords","Bords assombris","Le disque brille moins vu en biais"],["durci","Atmosphère du disque","Elle durcit la lumière des disques très chauds"],["retour","Lumière qui retombe","Le disque est chauffé par sa propre lumière courbée"],
+ ["texGaz","Texture du gaz","Décorative, non calculée"],["voirDisque","Gaz visible",""],["voirCiel","Ciel étoilé",""]];
+const pres={"Type Interstellar":{logM:8,a:.998,logD:-6,rout:24,dist:34,haut:5},
+ "M87* en radio":{logM:Math.log10(6.5e9),a:.9,logD:-5,dist:40,haut:-73,champ:32,gaz:1,bande:1,logN:5.2,epais:.4,jets:true,phi:50,jetLum:.02},
+ "Sagittarius A* en radio":{logM:Math.log10(4.3e6),a:.9,logD:-7,dist:40,haut:60,champ:38,gaz:1,bande:1,logN:6.4,tache:true,tacheR:8},
+ "Cygnus X-1 en rayons X":{logM:Math.log10(21),a:.998,logD:-1.7,rout:26,dist:36,haut:27,champ:50,bande:2}};
+const sorties={};let sale=true,lutSale=true,ech=.6;
+for(const[g,k,nom,mi,ma,st,f]of regl){const d=document.createElement("div");d.className="regl";d.id="d_"+k;
+  d.innerHTML=`<label for="r_${k}"><span>${nom}</span><output id="o_${k}"></output></label><input type="range" id="r_${k}" min="${mi}" max="${ma}" step="${st}">`;$(g).append(d);
+  const i=$("r_"+k);i.oninput=()=>{E[k]=+i.value;if(E.mouv===2&&(k==="dist"||k==="haut"))chuter();maj()};sorties[k]=()=>{i.value=E[k];$("o_"+k).textContent=f(E[k])}}
+for(const[k,nom,aide,ou]of coches){const l=document.createElement("label");l.className="coche";
+  l.innerHTML=`<input type="checkbox" id="c_${k}"><span>${nom}${aide?`<small>${aide}</small>`:""}</span>`;$(ou||"gEffets").append(l);
+  const i=$("c_"+k);i.onchange=()=>{E[k]=i.checked;maj()};sorties[k]=()=>{i.checked=E[k]}}
+for(const k of["fType","fPlan","gaz","bande","champB","mouv"]){$(k).onchange=e=>{E[k]=+e.target.value;
+  if(k==="gaz"&&E.gaz===1&&E.bande===0)E.bande=1;if(k==="gaz"&&E.gaz===0&&E.bande===1)E.bande=0;
+  if(k==="mouv"){E.lacet=E.tang=0;if(E.mouv===2){E.champ=Math.max(E.champ,80);chuter()}}maj()};sorties[k]=()=>{$(k).value=E[k]}}
+const bouton=(n,f,large)=>{const b=document.createElement("button");b.textContent=n;b.onclick=f;if(large)b.style.gridColumn="1/-1";$("presets").append(b)};
+const zero=()=>{horl=[0,0,0];sondeEff();chuteCam=null};
+for(const n in pres)bouton(n,()=>{for(const k of VUE)E[k]=defauts[k];Object.assign(E,pres[n]);zero();maj()});
+bouton("Plonger dans le trou noir",()=>{Object.assign(E,{mouv:2,a:.7,gaz:0,bande:0,dist:20,haut:12,champ:90,lacet:0,tang:0});if(E.pause)pause();chuter();maj()},true);
+bouton("Tout réinitialiser",()=>{const p=E.pause;Object.assign(E,defauts,{pause:p});zero();maj()},true);
+// Sections repliables
+for(const h of[...document.querySelectorAll("#panneau h2")]){const d=document.createElement("details"),s=document.createElement("summary");d.open=h.hasAttribute("data-o");s.textContent=h.textContent;
+  let n=h.nextSibling;h.replaceWith(d);d.append(s);while(n&&n.nodeName!=="H2"){const q=n.nextSibling;d.append(n);n=q}}
+let horl=[0,0,0],D={},cam,chuteCam=null,tSim=0,mono=false;
+const NU=[5.45e14,2.3e11,1.209e18];
+const chuter=()=>{chuteCam={r:E.dist,ph:E.azim*RAD,tau:0,fin:false}};
+// Lumière qui retombe sur le disque : calcul long, fait à part
+const RET=new Map();let ouvrier=null;
+function demandeRetour(a){const c=a.toFixed(3);if(RET.has(c))return RET.get(c);RET.set(c,null);
+  const recu=(k,R)=>{RET.set(k,R);D.cle="";maj()};
+  try{ouvrier||(ouvrier=new Worker(URL.createObjectURL(new Blob([$("physique").textContent+";onmessage=e=>postMessage([e.data,PHYS.retour(+e.data)])"]))),ouvrier.onmessage=e=>recu(...e.data));ouvrier.postMessage(c)}
+  catch(e){setTimeout(()=>recu(c,PHYS.retour(a)),50)}
+  return null}
+let delaiRet=0;
+function calcCam(){
+  const ht=Math.abs(E.haut)<.3?.3:E.haut,th=(90-ht)*Math.PI/180,f=E.mouv===2&&chuteCam;
+  const r=f?chuteCam.r:E.mouv===1?Math.max(E.dist,D.r0):E.dist;
+  D.phiCam=f?chuteCam.ph:E.azim*RAD;D.rCam=r;
+  cam=PHYS.observateur(E.mouv,r,th,D.phiCam,E.a,E.lacet*RAD,E.tang*RAD,E.courbe)}
+function maj(){
+  for(const k in sorties)sorties[k]();
+  const a=E.a,M=10**E.logM,r0=PHYS.isco(a),rg=PHYS.G*M*PHYS.Msol/PHYS.c**2;
+  const ret=E.retour?RET.get(a.toFixed(3)):null;if(E.retour&&ret===undefined){clearTimeout(delaiRet);delaiRet=setTimeout(()=>demandeRetour(E.a),350)}
+  const cle=[a,M,E.logD,!!ret].join("/");
+  if(cle!==D.cle){D={cle,rh:PHYS.horizon(a),r0,ret,tab:new Float32Array(1024)};let m=0;
+    for(let i=0;i<1024;i++){const r=r0*Math.exp(Math.log(80/r0)*i/1023);D.tab[i]=PHYS.temperature2(r,a,M,10**E.logD,ret);m=Math.max(m,D.tab[i])}
+    D.Tpic=m;D.tab=D.tab.map(v=>v/m);D.lnLref=PHYS.corpsNoir(m)[3];D.chute=[PHYS.tableChute2(a,-1),PHYS.tableChute2(a,1)];lutSale=true}
+  if(E.mouv===2&&!chuteCam)chuter();
+  calcCam();mono=E.bande>0||E.gaz===1;D.tDis=1/PHYS.ut(r0,a);
+  D.jet=PHYS.rendementJet(a,E.phi);
+  const eta=1-PHYS.energie(r0,a),Pj=D.jet*10**E.logD*1.257e31*M/eta,rot=2*Math.PI*(r0**1.5+a);
+  const v=[["Rayon de l'horizon",long(D.rh*rg)],["Dernière orbite stable",long(r0*rg)],["Tour complet à ce rayon",duree(rot*tM())],["Température max. du disque mince",grand(D.Tpic)+" K"],["Rendement énergétique",fr(eta*100,1)+" %"],["Lumière qui retombe",!E.retour?"désactivée":ret?fr(ret.part*100,1)+" %":"calcul…"],["Ta distance",long(D.rCam*rg)]];
+  $("valeurs").innerHTML=v.map(([x,y])=>`<dt>${x}</dt><dd>${y}</dd>`).join("");
+  $("jNote").textContent=a<.001?"Sans rotation, pas de jets : ils tirent leur énergie de la rotation du trou noir.":`Puissance (Blandford-Znajek) : ${sci(Math.max(Pj,1))} W, soit ${fr(D.jet*100,D.jet<.1?1:0)} % de l'énergie de la matière avalée.`;
+  $("gMince").hidden=E.gaz===1;$("gEpais").hidden=E.gaz!==1;$("d_tacheR").hidden=!E.tache;$("bChute").hidden=E.mouv!==2;
+  $("bNote").textContent=D.vide&&mono?"Presque rien à voir dans cette lumière : ce gaz est trop froid. Essaie Cygnus X-1 en rayons X.":["",E.gaz?"La lumière captée par l'Event Horizon Telescope.":"Le disque mince brille très peu en radio. Essaie le gaz chaud et épais.","Seul un gaz à des millions de degrés brille en rayons X."][E.bande]||(E.gaz?"Ce gaz est presque invisible à l'œil : l'image est très amplifiée.":"");
+  $("mNote").textContent=["Il faut des moteurs pour rester immobile si près d'un trou noir.",E.haut&&Math.abs(E.haut)>1?"Vitesse d'une orbite circulaire. Hors du plan du disque, il faudrait des moteurs pour la suivre.":"Orbite circulaire libre, à la vitesse réelle.","Glisse pour regarder autour de toi. Le temps ralentit à l'écran près du centre, pour que tu puisses voir."][E.mouv];
+  majHorl();sale=true}
+function majHorl(){for(let i=0;i<3;i++)$("h"+i).textContent=duree(horl[i]*tM());
+  $("hNote").textContent=E.mouv===2&&chuteCam?`Rayon actuel : ${fr(chuteCam.r,2)}${RG}. ${chuteCam.r<D.rh?"Tu as franchi l'horizon : plus rien ne peut en sortir.":"Horizon à "+fr(D.rh,2)+RG+"."}`:`Quand 1 h passe très loin, ${fr(60/cam.ut,1)} min passent pour toi et ${fr(D.tDis*60,1)} min au bord du disque.`}
+sorties.bFleches=()=>{const t=E.fType;$("bFleches").setAttribute("aria-pressed",E.fleches);$("fPlan").disabled=t>0;$("r_fFreq").disabled=t>0;
+  $("fNote").textContent=t===2?"Lignes du champ magnétique qui alimentent les jets, en coupe verticale. Le défilement indique le sens du champ.":t===1?(E.a<.001?"Sans rotation du trou noir, l'espace ne tourne pas : les flèches restent immobiles.":"Le trou noir entraîne l'espace dans sa rotation : très vite près de lui, presque plus au loin."):"Bleu : chute lente. Rose : chute proche de la vitesse de la lumière. Vues de loin, les flèches semblent ralentir et se figer près de l'horizon, car leur lumière met de plus en plus de temps à sortir."};
+const flecher=()=>{E.fleches=!E.fleches;maj()};
+
+// ---------- Sonde
+const NS=2048,DS=.5;let son=null,rayons=[];const sonTex=new Float32Array(NS*8);
+function lancerSonde(circ){
+  const o=PHYS.lancer(E.sR,E.sV,E.sAng*RAD,E.a);
+  if(circ){const r=Math.max(E.sR,PHYS.isco(E.a)),x=PHYS.position(r,Math.PI/2,-Math.PI/2,E.a),O=1/(r**1.5+E.a),t=PHYS.tetrade(x,E.a,[1,-x[1]*O,x[0]*O,0],x.map(v=>-v/r),[0,0,1]);
+    Object.assign(o,{y:[x[0],x[1],0,t.u[1],t.u[2],0],E:-t.u[0],L:x[0]*t.u[2]-x[1]*t.u[1],r})}
+  const t0=tSim-Math.abs(D.rCam-o.r)-3,[g,h]=PHYS.decalages(o.r,E.a);
+  son={o,a:E.a,g0:g,t0:[t0,t0],n:[0,0],base:t0,prec:null,trace:[],sorti:false,tauH:0};
+  ajoute();sale=true}
+function ajoute(){ // range les positions à intervalles réguliers dans les deux systèmes de coordonnées
+  const s=son,o=s.o,a=s.a,x=o.y,ph=Math.atan2(x[1],x[0])-Math.atan2(a,o.r),th=Math.PI/2,[g,h]=PHYS.decalages(o.r,a);
+  const P=[o.r>PHYS.horizon(a)*1.00001?{t:s.base+o.t-(g-s.g0),x:PHYS.position(o.r,th,ph-h,-a)}:null,{t:s.base+o.t,x:x.slice(0,3)}];
+  for(const k of[0,1]){const p=P[k];if(!p)continue;const q=s.prec&&s.prec[k];
+    while(s.t0[k]+s.n[k]*DS<=p.t+1e-9){const t=s.t0[k]+s.n[k]*DS,w=q?borne((t-q.t)/Math.max(p.t-q.t,1e-9),0,1):1;
+      if(s.n[k]===NS){const b=k*NS*4;sonTex.copyWithin(b,b+NS*2,b+NS*4);s.n[k]=NS/2;s.t0[k]+=NS/2*DS}
+      sonTex.set([0,1,2].map(i=>q?q.x[i]*(1-w)+p.x[i]*w:p.x[i]),(k*NS+s.n[k])*4);s.n[k]++}}
+  s.prec=[P[0]||(s.prec&&s.prec[0]),P[1]];
+  if(!s.trace.length||Math.hypot(x[0]-s.trace.at(-1)[0],x[1]-s.trace.at(-1)[1])>.15){s.trace.push([x[0],x[1]]);if(s.trace.length>3000)s.trace.shift()}}
+function avancerSonde(){const s=son,o=s.o;let n=0;const rh=PHYS.horizon(s.a);
+  while(!o.fini&&o.r<250&&n++<3000){const t=s.base+o.t,tOut=o.r>rh*1.00001?s.prec[0].t:Infinity;if(t>=tSim&&tOut>=tSim)break;const av=o.r;PHYS.avancer(o,.25);if(av>rh&&o.r<=rh)s.tauH=o.tau;ajoute()}}
+function sondeEff(){son=null;rayons=[];if($("mesures"))mesurer()}
+function lancerRayon(){const o=PHYS.lancer(E.sR,0,E.sAng*RAD,E.a,true),t=[[o.y[0],o.y[1]]];
+  for(let i=0;i<3000&&!o.fini&&o.r<70;i++){PHYS.avancer(o,.4);t.push([o.y[0],o.y[1]])}
+  rayons.push(t);if(rayons.length>40)rayons.shift();mesurer()}
+function mesurer(){
+  const c=$("carte"),g=c.getContext("2d"),W=c.width,ray=Math.max(12,E.sR*1.35),k=W/2/ray,X=x=>W/2+x*k,Y=y=>W/2-y*k,rond=(r,f,t)=>{g.beginPath();g.arc(W/2,W/2,r*k,0,7);if(f){g.fillStyle=f;g.fill()}if(t){g.strokeStyle=t;g.stroke()}};
+  g.fillStyle="#1b1c20";g.fillRect(0,0,W,W);g.lineWidth=2;const ks=r=>Math.hypot(r,E.a);
+  rond(ks(2),"#3c3e45");rond(ks(D.rh||1),"#000","#8b8d94");g.setLineDash([8,8]);rond(ks(D.r0||6),null,"#8b8d94");g.setLineDash([]);
+  const ligne=(t,col)=>{g.strokeStyle=col;g.beginPath();t.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)));g.stroke()};
+  g.lineWidth=2.5;for(const t of rayons)ligne(t,"#5db7ff");
+  if(son){ligne(son.trace,"#f0a35a");const p=son.o.y;g.fillStyle="#fff";g.beginPath();g.arc(X(p[0]),Y(p[1]),6,0,7);g.fill()}
+  const pc=D.phiCam||0,rc=Math.min((D.rCam||34)*Math.cos(E.haut*RAD),ray*.95),cx=X(rc*Math.cos(pc)),cy=Y(rc*Math.sin(pc));g.strokeStyle="#fff";g.beginPath();g.moveTo(cx-8,cy);g.lineTo(cx+8,cy);g.moveTo(cx,cy-8);g.lineTo(cx,cy+8);g.stroke();
+  if(!son){$("mesures").innerHTML="";return}
+  const o=son.o,rh=PHYS.horizon(son.a),m=PHYS.maree(o,10**E.logM)*2/9.81;
+  const etat=o.r<rh?"sous l'horizon":o.r>=250?"échappée":o.E<1?"liée au trou noir":"libre";
+  $("mesures").innerHTML=[["État",etat],["Rayon",fr(o.r,2)+RG],["Horloge de la sonde",duree(o.tau*tM())],["Énergie (part de mc²)",fr(o.E,3)],["Étirement sur 2 m",m<1e-3?sci(m)+" g":grand(m)+" g"],...(son.tauH?[["Horizon franchi à",duree(son.tauH*tM())]]:[])].map(([x,y])=>`<dt>${x}</dt><dd>${y}</dd>`).join("")}
+
+// ---------- Carte graphique
+const gl=toile.getContext("webgl2",{antialias:false,alpha:false,powerPreference:"high-performance"});
+const echec=t=>{$("message").hidden=false;$("msgTexte").textContent=t};
+let P={},texs={},cible=null,nAcc=0,avant=0,moy=16,attente=0,monoEch=1,mx=1,mesureDans=0;
+function prog(fs){
+  const vs=`#version 300 es
+out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
+  const p=gl.createProgram(),S=[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,$(fs).textContent.trim()]].map(([t,s])=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);gl.attachShader(p,o);return o});
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(S.map(o=>gl.getShaderInfoLog(o)).join("\n")+gl.getProgramInfoLog(p));
+  const u={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}
+  return{p,u}}
+function table(w,int,fmt,data,t,h=1){t=t||gl.createTexture();gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,int,w,h,0,fmt,gl.FLOAT,data);
+  for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);return t}
+function tampon(w,h,nb=1,f32){const f=gl.createFramebuffer(),t=[];gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.activeTexture(gl.TEXTURE7);
+  for(let i=0;i<nb;i++){const x=gl.createTexture();t.push(x);gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,1,f32?gl.RGBA32F:gl.RGBA16F,w,h);
+    const q=f32?gl.NEAREST:gl.LINEAR;for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,q],[gl.TEXTURE_MAG_FILTER,q],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0)}
+  gl.drawBuffers(t.map((_,i)=>gl.COLOR_ATTACHMENT0+i));return{t:t[0],t1:t[1],f,w,h}}
+const jeter=b=>{for(const t of[b.t,b.t1])if(t)gl.deleteTexture(t);gl.deleteFramebuffer(b.f)};
+function preparer(){
+  const dpr=Math.min(devicePixelRatio||1,1.5),W=Math.max(1,Math.round(innerWidth*dpr)),H=Math.max(1,Math.round(innerHeight*dpr));
+  if(toile.width!==W||toile.height!==H){toile.width=W;toile.height=H}
+  const w=Math.max(8,Math.round(W*ech)),h=Math.max(8,Math.round(H*ech));
+  if(!cible||cible.a.w!==w||cible.a.h!==h){
+    if(cible)Object.values(cible).forEach(jeter);
+    const bh=240,bw=Math.max(2,Math.round(bh*W/H));cible={a:tampon(w,h,2),b:tampon(bw,bh),c:tampon(bw,bh)};sale=true}}
+const lier=(u,i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(u,i)};
+const halton=(i,b)=>{let f=1,r=0;while(i){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
+function reglerTrace(w,h,o={}){
+  if(lutSale){texs.T=table(1024,gl.R32F,gl.RED,D.tab,texs.T);texs.C=table(1024,gl.RGBA32F,gl.RGBA,D.chute[0],texs.C);texs.C2=table(1024,gl.RGBA32F,gl.RGBA,D.chute[1],texs.C2);lutSale=false}
+  const{p,u}=P.trace,k=o.cam||cam;gl.useProgram(p);gl.viewport(0,0,w,h);
+  texs.S=table(NS,gl.RGBA32F,gl.RGBA,son?sonTex:null,texs.S,2);
+  lier(u.lutT,0,texs.T);lier(u.lutN,1,texs.N);lier(u.lutC,2,k.sg<0?texs.C:texs.C2);lier(u.lutS,3,texs.S);
+  const f=(n,v)=>gl.uniform1f(u[n],v),i=(n,v)=>gl.uniform1i(u[n],v),M=10**E.logM,nu=NU[E.bande],hn=6.62607e-27*nu;
+  for(const[c]of coches)i(c,E[c]?1:0);
+  const vu=!$("panneau").hidden,etroit=innerWidth<=720,cx=o.sonder?0:vu&&!etroit?330/innerHeight:0,cy=o.sonder?0:vu&&etroit?-.46:0;
+  gl.uniform2f(u.centre,cx,cy);gl.uniform2f(u.res,w,h);gl.uniform2f(u.gigue,!o.sonder&&nAcc>1?halton(nAcc,2)-.5:0,!o.sonder&&nAcc>1?halton(nAcc,3)-.5:0);
+  i("sonder",o.sonder||0);i("fType",E.fType);i("fPlan",E.fType===2?1:E.fType===1?0:E.fPlan);f("fNb",E.fNb);f("fDelta",100/E.fFreq);f("fTaille",E.fTaille);f("fLoin",E.fLoin);f("fOpa",E.fOpa);
+  gl.uniform3f(u.fNorm,Math.cos(D.phiCam),Math.sin(D.phiCam),0);
+  f("a",E.a);f("rh",D.rh);f("sg",k.sg);f("lutR0",k.sg<0?D.rh:0);i("mobile",E.mouv>0?1:0);
+  f("tanF",o.tan||Math.tan(E.champ*Math.PI/360));f("rin",D.r0);f("rout",E.rout);f("Tpic",D.Tpic);f("lnLref",D.lnLref);f("Eis",PHYS.energie(D.r0,E.a));f("Lis",PHYS.moment(D.r0,E.a));
+  f("gammaL",E.contraste);f("temps",tSim);f("pasQ",E.pause?.06:.09);f("ciel",E.ciel);f("xp",2**E.expo);i("maxPas",E.pause?600:320);
+  i("gaz",E.gaz);i("bande",mono?1:0);i("champB",E.champB);f("nu0",nu);f("planckA",2*hn*nu*nu/8.98755e20);f("xh",hn/1.380649e-16);f("rgcm",PHYS.G*M*PHYS.Msol/PHYS.c**2*100);
+  f("monoEch",monoEch);f("n0",10**E.logN);f("Te0",10**E.logTe);f("epais",E.epais);f("tacheR",E.tacheR);
+  const aj=E.jetLum*Math.min(D.jet,2);f("jetVis",mono?0:1.6*aj*2**E.expo);f("jetMono",2*2.3e11**2*1.38e-16*2e10/8.98755e20*(nu/2.3e11)**-.7*aj);
+  i("sonde",son?1:0);f("sTaille",E.sTaille);f("sDt",DS);if(son){gl.uniform2f(u.sT0,son.t0[0],son.t0[1]);gl.uniform2i(u.sN,son.n[0],son.n[1])}
+  gl.uniform3fv(u.pos,k.pos);gl.uniform4fv(u.cU,k.k);gl.uniform4fv(u.eR,k.R);gl.uniform4fv(u.eU,k.Up);gl.uniform4fv(u.eF,k.F)}
+function dessiner(){
+  if(sale){nAcc=0;sale=false}
+  nAcc++;const c=cible,tri=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+  reglerTrace(c.a.w,c.a.h);gl.bindFramebuffer(gl.FRAMEBUFFER,c.a.f);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/nAcc);tri();gl.disable(gl.BLEND);
+  const sig=mono&&E.flou>0?E.flou/D.rCam/(2*Math.tan(E.champ*Math.PI/360))/4.24:2/c.b.h,as=c.b.h/c.b.w;
+  gl.useProgram(P.flou.p);gl.viewport(0,0,c.b.w,c.b.h);gl.uniform1f(P.flou.u.cap,mono?1e5:12);
+  for(const[s,d,x,y]of[[mono?c.a.t1:c.a.t,c.b,sig*as,0],[c.b.t,c.c,0,sig]]){gl.bindFramebuffer(gl.FRAMEBUFFER,d.f);lier(P.flou.u.src,0,s);gl.uniform2f(P.flou.u.dir,x,y);tri()}
+  if(mono&&(--mesureDans<=0||nAcc===2))calibrer();
+  const u=P.fin.u;gl.useProgram(P.fin.p);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,toile.width,toile.height);
+  lier(u.src,0,c.a.t);lier(u.sto,1,c.a.t1);lier(u.flou,2,c.c.t);gl.uniform1f(u.halo,E.halo);gl.uniform1i(u.mono,mono?1:0);gl.uniform1i(u.faisceau,E.flou>0?1:0);gl.uniform1i(u.polar,E.polar?1:0);
+  gl.uniform1i(u.bande,E.bande);gl.uniform1f(u.mx,mx*(E.flou>0?1:1.5));gl.uniform1f(u.gam,E.contraste);gl.uniform1f(u.xpo,2**(E.expo-.6));tri()}
+let tamponLu=null;
+function calibrer(){ // exposition automatique des images en radio et en rayons X
+  const c=cible.c,n=c.w*c.h*4;if(!tamponLu||tamponLu.length!==n)tamponLu=new Float32Array(n);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,c.f);gl.readPixels(0,0,c.w,c.h,gl.RGBA,gl.FLOAT,tamponLu);
+  let m=0;for(let i=0;i<n;i+=4)if(tamponLu[i]>m)m=tamponLu[i];
+  const vide=!(m>1e-4)&&monoEch>=1e28;if(vide!==!!D.vide){D.vide=vide;setTimeout(maj)}
+  if(m>2e3){monoEch=Math.max(1e-30,monoEch/3e3);sale=true;mesureDans=0}else if(!(m>1e-3)){if(!vide){monoEch=Math.min(1e28,monoEch*1e3);sale=true;mesureDans=0}else{mx=1;mesureDans=30}}
+  else{mx=m;mesureDans=20}}
+let compteur=0;
+function boucle(ms){
+  requestAnimationFrame(boucle);
+  const dt=Math.min((ms-avant)/1000,.1);avant=ms;
+  if(!E.pause){let d=dt*E.vitesse;
+    if(E.mouv===2&&chuteCam){const c=chuteCam;d=c.fin?0:dt*Math.min(E.vitesse,.35*c.r);
+      if(d){const th=(90-E.haut)*RAD,v=PHYS.vitesseChute(c.r,th,E.a);c.r-=v.ur*d;c.ph+=v.uf*d;c.tau+=d;horl[1]+=d;d*=v.ut;
+        if(c.r<Math.max(.22,1.08*(1-Math.sqrt(1-E.a*E.a)))){c.fin=true}}
+    }else{if(E.mouv===1)E.azim=(E.azim+d/(Math.max(E.dist,D.r0)**1.5+E.a)/RAD+180)%360-180;horl[1]+=d/cam.ut}
+    tSim+=d;horl[0]+=d;horl[2]+=d*D.tDis;sale=true;if(E.mouv)calcCam();if(son)avancerSonde();
+    moy+=(dt*1000-moy)*.08;
+    if($("qualite").value==="auto"&&ms>attente){let n=ech;if(moy>30)n=Math.max(.25,ech*.82);else if(moy<18.5)n=Math.min(1,ech*1.12);
+      if(Math.abs(n-ech)>.01){ech=n;attente=ms+1500}else attente=ms+500}}
+  preparer();
+  if(sale||nAcc<64)dessiner();
+  if(++compteur%12===0){majHorl();if(son||rayons.length||E.mouv)mesurer();
+    const s=E.pause?(nAcc<64?`Affinage de l'image ${nAcc}/64`:"Image affinée"):`${Math.round(1000/moy)} images/s`;
+    $("etat").textContent=E.mouv===2&&chuteCam?(chuteCam.fin?"Fin de la chute, tout près de l'horizon interne":chuteCam.r<D.rh?"Sous l'horizon":`Horizon dans ${duree(resteChute()*tM())}`)+" · "+s:s}}
+const resteChute=()=>{let t=0,r=chuteCam.r;const n=60,d=(r-D.rh)/n;for(let i=0;i<n;i++)t+=d/PHYS.vitesseChute(r-(i+.5)*d,(90-E.haut)*RAD,E.a).ur;return t};
+
+// ---------- Spectre : chaque pixel du disque donne son décalage et sa température
+function lireDisque(mode,n=240,tan){
+  const t=tampon(n,n,1,true),av=[E.gaz,E.voirDisque,E.jets,E.fleches,E.bande];const s0=son;son=null;
+  E.gaz=0;E.voirDisque=true;E.jets=E.fleches=false;
+  reglerTrace(n,n,{sonder:mode,tan:tan||Math.min(4,1.3*E.rout/D.rCam),cam:PHYS.observateur(E.mouv===2?0:E.mouv,Math.max(3,D.rCam),(90-(Math.abs(E.haut)<.3?.3:E.haut))*RAD,D.phiCam,E.a,0,0,E.courbe)});
+  [E.gaz,E.voirDisque,E.jets,E.fleches,E.bande]=av;son=s0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,t.f);gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);
+  const px=new Float32Array(n*n*4);gl.readPixels(0,0,n,n,gl.RGBA,gl.FLOAT,px);jeter(t);sale=true;return px}
+function courbeSimple(id,x,y,xt,xn,yn,log){
+  const c=$(id),g=c.getContext("2d"),W=c.width,H=c.height,G=30,B=54,T=16,Dr=20;g.fillStyle="#1b1c20";g.fillRect(0,0,W,H);
+  const fx=log?Math.log10:v=>v,x0=fx(x[0]),x1=fx(x.at(-1)),X=v=>G+(fx(v)-x0)/(x1-x0)*(W-G-Dr),Y=v=>H-B-v*(H-B-T);
+  g.font="22px Segoe UI,sans-serif";g.fillStyle="#a9a7a2";g.strokeStyle="#34363c";g.lineWidth=2;g.textAlign="center";
+  for(const[v,s]of xt){if(fx(v)<x0||fx(v)>x1)continue;g.beginPath();g.moveTo(X(v),T);g.lineTo(X(v),H-B);g.stroke();g.fillText(s,borne(X(v),40,W-40),H-B+26)}
+  g.beginPath();g.moveTo(G,H-B);g.lineTo(W-Dr,H-B);g.stroke();
+  g.strokeStyle="#f0a35a";g.lineWidth=4;g.beginPath();y.forEach((v,i)=>i?g.lineTo(X(x[i]),Y(v)):g.moveTo(X(x[i]),Y(v)));g.stroke()}
+function spectre(){
+  const px=lireDisque(1),kT=8.617e-5*D.Tpic,n=90,x=[],y=[];
+  for(let i=0;i<n;i++){const e=kT*10**(-3+4.5*i/(n-1));let s=0;for(let k=0;k<px.length;k+=4)if(px[k]>0){const q=e/(8.617e-5*px[k]);if(q<80)s+=e**4/Math.expm1(q)/px[k+1]**4}x.push(e);y.push(s)}
+  const m=Math.max(...y),nomE=e=>e>=1e3?grand(e/1e3)+" keV":grand(e)+" eV",xt=[];for(let e=-6;e<8;e++)xt.push([10**e,e>=3?`${10**(e-3)} keV`:`${10**e} eV`.replace(".",",")]);
+  courbeSimple("sed",x,y.map(v=>borne(1+Math.log10(Math.max(v,1e-99)/m)/4,0,1)),xt,"","",true);
+  const nb=90,fe=new Array(nb).fill(0),xe=fe.map((_,i)=>1+9*(i+.5)/nb);let gm=9,gM=0;
+  for(let k=0;k<px.length;k+=4)if(px[k]>0){const g=px[k+2],i=Math.floor((6.4*g-1)/9*nb);gm=Math.min(gm,g);gM=Math.max(gM,g);if(i>=0&&i<nb)fe[i]+=g**3*px[k+3]**-3}
+  const mf=Math.max(...fe)||1;courbeSimple("fer",xe,fe.map(v=>v/mf),[2,4,6.4,8,10].map(v=>[v,String(v).replace(".",",")+" keV"]),"","",false);
+  $("spectres").hidden=false;$("sNote").textContent=`Maximum d'énergie vers ${nomE(x[y.indexOf(m)])}. Fréquences multipliées par ${fr(gm,2)} à ${fr(gM,2)} selon l'endroit du disque.`}
+
+// ---------- Commandes
+const doigts=new Map();let ecart=0;
+toile.onpointerdown=e=>{toile.setPointerCapture(e.pointerId);doigts.set(e.pointerId,[e.clientX,e.clientY]);ecart=0};
+toile.onpointerup=toile.onpointercancel=e=>{doigts.delete(e.pointerId);ecart=0};
+const zoomer=f=>{if(E.mouv===2)E.champ=borne(E.champ*f,10,130);else E.dist=borne(E.dist*f,3,120)};
+toile.onpointermove=e=>{const d=doigts.get(e.pointerId);if(!d)return;const dx=e.clientX-d[0],dy=e.clientY-d[1];
+  if(doigts.size===1){if(E.mouv===2){E.lacet=(E.lacet-dx*.2+540)%360-180;E.tang=borne(E.tang+dy*.2,-89,89)}else{E.azim-=dx*.3;E.haut=borne(E.haut+dy*.25,-89,89)}}
+  doigts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(doigts.size===2){const[p,q]=[...doigts.values()],n=Math.hypot(p[0]-q[0],p[1]-q[1]);if(ecart)zoomer(ecart/n);ecart=n}
+  maj()};
+toile.addEventListener("wheel",e=>{e.preventDefault();zoomer(Math.exp(e.deltaY*.001));maj()},{passive:false});
+const pause=()=>{E.pause=!E.pause;$("bPause").textContent=E.pause?"Reprendre":"Pause";sale=true};
+const panneau=()=>{const p=$("panneau");p.hidden=!p.hidden;$("bPanneau").textContent=p.hidden?"Afficher les réglages":"Masquer les réglages";sale=true};
+$("bPause").onclick=pause;$("bPanneau").onclick=panneau;$("bFleches").onclick=flecher;$("bSpectre").onclick=spectre;
+$("bSonde").onclick=()=>lancerSonde(false);$("bOrbite").onclick=()=>lancerSonde(true);$("bRayon").onclick=lancerRayon;$("bEfface").onclick=()=>{sondeEff();sale=true};
+$("bChute").onclick=()=>{E.lacet=E.tang=0;horl=[0,0,0];chuter();if(E.pause)pause();maj()};
+$("bPhoto").onclick=()=>{dessiner();toile.toBlob(b=>{const l=document.createElement("a");l.href=URL.createObjectURL(b);l.download="trou-noir.png";l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000)})};
+$("qualite").onchange=e=>{if(e.target.value!=="auto")ech=+e.target.value;sale=true};
+addEventListener("keydown",e=>{if(e.target.matches("button,select,summary,input[type=checkbox]")&&e.code==="Space")return;if(e.target.matches("select"))return;const k=e.key.toLowerCase();if(e.code==="Space"){e.preventDefault();pause()}else if(k==="h")panneau();else if(k==="f")flecher()});
+$("bVerif").onclick=()=>{$("verif").textContent="Calcul en cours…";setTimeout(()=>{
+  $("verif").innerHTML="<table><tr><th>Test</th><th>Calculé</th><th>Théorie</th></tr>"+PHYS.verifications().map(r=>`<tr><td>${r.nom} ${r.ecart<.005?"✓":"✗"}</td><td>${fr(r.calc,3)}</td><td>${fr(r.theo,3)}</td></tr>`).join("")+"</table>"},30)};
+
+maj();mesurer();
+if(!gl)echec("Ce navigateur ne propose pas WebGL2. Essaie avec une version récente de Chrome, Edge ou Firefox.");
+else if(!gl.getExtension("EXT_color_buffer_float"))echec("Cette carte graphique ne gère pas les images à haute précision nécessaires au calcul.");
+else setTimeout(()=>{try{
+  P={trace:prog("fs"),flou:prog("fsFlou"),fin:prog("fsFin")};gl.bindVertexArray(gl.createVertexArray());
+  const n=new Float32Array(2048);for(let i=0;i<512;i++)n.set(PHYS.corpsNoir(300*Math.pow(1e9/300,i/511)),i*4);
+  texs.N=table(512,gl.RGBA32F,gl.RGBA,n);
+  toile.addEventListener("webglcontextlost",()=>echec("La carte graphique a interrompu le calcul. Recharge la page et choisis une qualité plus basse."));
+  $("message").hidden=true;avant=performance.now();attente=avant+1500;requestAnimationFrame(boucle);
+}catch(e){console.error(e);echec("Le programme graphique n'a pas pu démarrer : "+e.message)}},50);
+</script>
+</body>
+</html>
